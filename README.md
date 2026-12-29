@@ -37,7 +37,7 @@ src-tauri/
   resources/models/         مدل‌های gz داخل نصب‌کننده
   tauri.conf.json           پنجره‌ها، باندل dmg/nsis/msi و منابع
   Info.plist                NSMicrophoneUsageDescription و LSUIElement
-.github/workflows/build.yml ساخت dmg برای macOS (arm64 و x64) و exe برای Windows + انتشار dmgها در Release تستی
+.github/workflows/build.yml ساخت dmg برای macOS arm64 + انتشار در Release تستی
 ```
 
 ### چرا streaming و second pass جدا هستند؟
@@ -85,12 +85,9 @@ cargo tauri build
 # Windows: src-tauri/target/release/bundle/nsis/*.exe  و  src-tauri/target/release/bundle/msi/*.msi
 ```
 
-یا از GitHub Actions استفاده کنید: workflow «Build installers» (`.github/workflows/build.yml`) با push روی `main`، `workflow_dispatch` یا push تگ `v*` اجرا می‌شود:
+یا از GitHub Actions استفاده کنید: workflow «Build FUtter macOS arm64 dmg» (`.github/workflows/build.yml`) با push روی `main`، `workflow_dispatch` یا push تگ `v*` اجرا می‌شود. فقط نسخه‌ی Apple Silicon ساخته می‌شود: اپ با `codesign --sign -` امضای ad-hoc می‌گیرد، داخل dmg با symlink برنامه‌ها قرار می‌گیرد و به‌صورت `FUtter-macos-arm64.dmg` در Release پیش‌انتشار با تگ `test-build` منتشر می‌شود.
 
-- دو dmg مک (`FUtter-macos-arm64.dmg` برای Apple Silicon و `FUtter-macos-x64.dmg` برای Intel) در Release پیش‌انتشار با تگ `test-build` منتشر می‌شوند.
-- نصب‌کننده‌ی ویندوز با نام `FUtter-windows-x64.exe` (NSIS) به‌عنوان artifact با نام `FUtter-windows-x64` در همان اجرای workflow آپلود می‌شود.
-
-buildها امضاشده نیستند؛ در مک اولین بار پس از باز کردن dmg، روی FUtter راست‌کلیک کنید و Open را بزنید (یا `xattr -dr com.apple.quarantine /Applications/FUtter.app`). برای توزیع عمومی باید Developer ID / کد امضای ویندوز و notarization اضافه شود. اگر از hardened runtime در مک استفاده می‌کنید، entitlement مربوط به `com.apple.security.device.audio-input` را هم اضافه کنید.
+اپ امضای ad-hoc دارد و notarize نشده است؛ بنابراین اولین بار پس از دانلود، اگر مک هشدار داد، در ترمینال یک بار اجرا کنید: `xattr -dr com.apple.quarantine /Applications/FUtter.app`. برای توزیع عمومی بدون این مرحله باید Developer ID / notarization اضافه شود (در مک با hardened runtime، entitlement مربوط به `com.apple.security.device.audio-input` را هم اضافه کنید).
 
 ### تست‌های واحد
 

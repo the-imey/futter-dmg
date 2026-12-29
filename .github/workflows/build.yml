@@ -1,4 +1,4 @@
-name: Build installers
+name: Build FUtter macOS arm64 dmg
 
 on:
   workflow_dispatch:
@@ -11,20 +11,8 @@ permissions:
   contents: write
 
 jobs:
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macos-arm64
-            args: "--target aarch64-apple-darwin --bundles dmg"
-            target: aarch64-apple-darwin
-          - name: macos-x64
-            args: "--target x86_64-apple-darwin --bundles dmg"
-            target: x86_64-apple-darwin
-
-    # macOS 26 image: a newer pool, while older macOS runners are capacity constrained.
-    runs-on: macos-26
+  macos-arm64:
+    runs-on: macos-15
 
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Add Rust target
-        run: rustup target add ${{ matrix.target }}
+        run: rustup target add aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -47,86 +35,33 @@ jobs:
       - name: Unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
-      - name: Build dmg
-        run: cargo tauri build ${{ matrix.args }}
+      - name: Build FUtter.app (Apple Silicon)
+        run: cargo tauri build --target aarch64-apple-darwin --bundles app
 
-      - name: Upload dmg
-        uses: actions/upload-artifact@v4
-        with:
-          name: FUtter-${{ matrix.name }}
-          if-no-files-found: error
-          path: src-tauri/target/*/release/bundle/dmg/*.dmg
-
-  windows:
-    runs-on: windows-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
-
-      - name: Generate app icons
-        run: cargo tauri icon assets/icon.svg
-
-      - name: Unit tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
-
-      - name: Build NSIS installer
-        run: cargo tauri build --bundles nsis
-
-      - name: Upload exe
-        uses: actions/upload-artifact@v4
-        with:
-          name: FUtter-windows-x64
-          if-no-files-found: error
-          path: src-tauri/target/release/bundle/nsis/*.exe
-
-  publish-macos:
-    needs: macos
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: FUtter-macos-*
-          path: dist
-
-      - name: Collect dmg files
-        shell: bash
+      - name: Ad-hoc sign the app
         run: |
-          mkdir -p upload
-          while IFS= read -r -d '' f; do
-            case "$f" in
-              *macos-arm64*) cp "$f" "upload/FUtter-macos-arm64.dmg" ;;
-              *macos-x64*) cp "$f" "upload/FUtter-macos-x64.dmg" ;;
-            esac
-          done < <(find dist -type f -name '*.dmg' -print0)
-          ls -la upload
-          test -f upload/FUtter-macos-arm64.dmg
-          test -f upload/FUtter-macos-x64.dmg
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FUtter.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
 
-      - name: Publish macOS test release
+      - name: Create dmg
+        run: |
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/FUtter.app"
+          mkdir -p dist dmg-root
+          cp -R "$APP" dmg-root/
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "FUtter" -srcfolder dmg-root -ov -format UDZO "dist/FUtter-macos-arm64.dmg"
+          ls -lh dist
+
+      - name: Publish test release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: test-build
-          name: FUtter test build
+          name: FUtter test build (macOS arm64)
           body: |
-            Automatic test build of FUtter (offline speech-to-text).
+            FUtter test build for Apple Silicon. The app is ad-hoc signed but not notarized.
 
-            - FUtter-macos-arm64.dmg (Apple Silicon)
-            - FUtter-macos-x64.dmg (Intel)
-
-            The macOS builds are unsigned: after opening the dmg, right-click FUtter and choose Open.
-
-            The Windows installer (FUtter-windows-x64.exe) is uploaded as an artifact of the latest "Build installers" workflow run.
+            If macOS blocks the first launch, run this once in Terminal:
+            xattr -dr com.apple.quarantine /Applications/FUtter.app
           prerelease: true
-          fail_on_unmatched_files: true
-          files: |
-            upload/FUtter-macos-arm64.dmg
-            upload/FUtter-macos-x64.dmg
+          files: dist/FUtter-macos-arm64.dmg
