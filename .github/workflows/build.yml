@@ -23,8 +23,8 @@ jobs:
             args: "--target x86_64-apple-darwin --bundles dmg"
             target: x86_64-apple-darwin
 
-    # Intel pool: both arm64 and x64 bundles are cross-compiled here, and it is far less queue-prone than the arm64 pool.
-    runs-on: macos-15-intel
+    # macOS 26 image: a newer pool, while older macOS runners are capacity constrained.
+    runs-on: macos-26
 
     steps:
       - uses: actions/checkout@v4
