@@ -81,8 +81,8 @@ cargo tauri dev
 
 ```bash
 cargo tauri build
-# macOS:   target/release/bundle/dmg/*.dmg
-# Windows: target/release/bundle/nsis/*.exe  و  target/release/bundle/msi/*.msi
+# macOS:   src-tauri/target/release/bundle/dmg/*.dmg
+# Windows: src-tauri/target/release/bundle/nsis/*.exe  و  src-tauri/target/release/bundle/msi/*.msi
 ```
 
 یا از GitHub Actions استفاده کنید: workflow «Build installers» (`.github/workflows/build.yml`) با push روی `main`، `workflow_dispatch` یا push تگ `v*` اجرا می‌شود:
@@ -112,7 +112,7 @@ cargo test
    cargo run --release --manifest-path src-tauri/Cargo.toml --example transcribe_file -- /path/to/persian.wav fa
    ```
 
-   مدل‌های باندل‌شده در `target/futter-test-models` باز می‌شوند، زبان با tinylid تشخیص داده می‌شود و متن نهایی با second pass چاپ می‌شود. WAV باید ۱۶ بیتی PCM یا ۳۲ بیتی float باشد (هر نرخ نمونه‌برداری و mono/stereo).
+   مدل‌های باندل‌شده در `src-tauri/target/futter-test-models` باز می‌شوند، زبان با tinylid تشخیص داده می‌شود و متن نهایی با second pass چاپ می‌شود. WAV باید ۱۶ بیتی PCM یا ۳۲ بیتی float باشد (هر نرخ نمونه‌برداری و mono/stereo).
 2. **ضبط میکروفون و پیش‌نمایش زنده:** اپ را باز کنید، در راه‌اندازی اولیه میکروفون را فعال کنید، شورتکات را نگه دارید و فارسی صحبت کنید؛ باید کپسول با میله‌های متحرک ظاهر شود و متن در باکس شیشه‌ای بالا بیاید (حداکثر ۳ خط).
 3. **شورتکات و Paste:** در TextEdit یا Notepad یک متن قبلی را کپی کنید، شورتکات را نگه دارید، صحبت کنید و رها کنید؛ متن باید در فیلد مقصد Paste شود و کلیپ‌بورد قبلی برگردد. سپس Accessibility را در مک غیرفعال کنید و دوباره تست کنید: متن باید در کلیپ‌بورد بماند و پیام کوتاه نشان داده شود.
 4. **رابط کاربری، History و Tray:** چند متن بسازید؛ آیتم‌ها باید جدیدترین بالا با تاریخ و ساعت باشند. روی یکی کلیک کنید («کپی شد»)، یکی را حذف کنید و همه را پاک کنید. پنجره را ببندید (اپ باید در Tray/Menu Bar بماند)، «باز کردن» و «خروج» را امتحان کنید، و پس از restart سیستم اجرای بی‌صدا را بررسی کنید.
