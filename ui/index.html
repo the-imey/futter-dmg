@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FUtter</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <div class="ambient" aria-hidden="true">
+      <span class="orb orb-a"></span>
+      <span class="orb orb-b"></span>
+      <span class="orb orb-c"></span>
+    </div>
+
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 40" fill="none">
+            <rect x="2" y="2" width="60" height="36" rx="18" stroke="currentColor" stroke-width="2.6"/>
+            <rect x="15" y="14" width="3.2" height="12" rx="1.6" fill="currentColor"/>
+            <rect x="21.5" y="16" width="3.2" height="8" rx="1.6" fill="currentColor"/>
+            <rect x="28" y="13" width="3.2" height="14" rx="1.6" fill="currentColor"/>
+            <rect x="34.5" y="11" width="3.2" height="18" rx="1.6" fill="currentColor"/>
+            <rect x="41" y="15" width="3.2" height="10" rx="1.6" fill="currentColor"/>
+            <rect x="47.5" y="13.5" width="3.2" height="13" rx="1.6" fill="currentColor"/>
+          </svg>
+        </span>
+        <div class="brand-text" data-tauri-drag-region>
+          <span class="brand-name" dir="ltr">FUtter</span>
+          <span class="brand-tag" dir="auto">گفتار به متن، کاملاً آفلاین</span>
+        </div>
+      </div>
+
+      <div class="titlebar-right">
+        <button class="engine-pill is-loading" id="enginePill" type="button" title="وضعیت مدل">
+          <span class="dot"></span>
+          <span id="enginePillText">آماده‌سازی مدل…</span>
+        </button>
+        <button class="win-btn" id="btnMinimize" type="button" aria-label="کوچک کردن">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="win-btn win-btn-close" id="btnClose" type="button" aria-label="بستن">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <aside class="sidebar">
+        <nav class="nav" aria-label="بخش‌ها">
+          <button class="nav-btn is-active" data-nav="history" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 5.5v4h4M12 8v4.4l2.8 1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>تاریخچه</span>
+          </button>
+          <button class="nav-btn" data-nav="settings" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.2 13.2c.1-.4.1-.8.1-1.2s0-.8-.1-1.2l1.7-1.3-1.8-3.1-2 .8a7.3 7.3 0 0 0-2-1.2L14.8 4h-3.6l-.3 2a7.3 7.3 0 0 0-2 1.2l-2-.8-1.8 3.1 1.7 1.3c-.1.4-.1.8-.1 1.2s0 .8.1 1.2l-1.7 1.3 1.8 3.1 2-.8c.6.5 1.3.9 2 1.2l.3 2h3.6l.3-2c.7-.3 1.4-.7 2-1.2l2 .8 1.8-3.1-1.7-1.3Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <span>تنظیمات</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="privacy-chip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5.5 6v5.4c0 4.2 2.7 7.4 6.5 9.1 3.8-1.7 6.5-4.9 6.5-9.1V6L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9.3 12 1.9 1.9 3.5-3.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div>
+              <b>۱۰۰٪ روی دستگاه</b>
+              <span>صدا از این دستگاه خارج نمی‌شود</span>
+            </div>
+          </div>
+          <div class="version"><span dir="ltr">FUtter</span> <span id="versionText">۰.۱.۰</span></div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="view is-active" id="view-history">
+          <div class="view-head">
+            <div>
+              <h1>تاریخچه</h1>
+              <p>متن‌های تبدیل‌شده، تازه‌ترین بالا. برای کپی روی هر متن بزنید.</p>
+            </div>
+            <button class="ghost-btn danger" id="btnClearHistory" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.8h4V7M7 7l.8 11.2h8.4L17 7M10 10.5v4.5M14 10.5v4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              پاک کردن همه
+            </button>
+          </div>
+
+          <div class="engine-banner hidden" id="engineBanner">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16.4v.2M10.3 4.9 3.2 17.2A2 2 0 0 0 4.9 20h14.2a2 2 0 0 0 1.7-2.8L13.7 4.9a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="engineBannerText"></span>
+            <button class="link-btn" id="btnRetryEngine" type="button">تلاش دوباره</button>
+          </div>
+
+          <div class="shortcut-strip" id="shortcutStrip">
+            <span class="strip-label">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6.5 10h.1M9.5 10h.1M12.5 10h.1M15.5 10h.1M17.5 10h.1M7 14h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              نگه دارید، صحبت کنید، رها کنید
+            </span>
+            <span class="keys" id="historyKeys"></span>
+          </div>
+
+          <div class="history-list" id="historyList"></div>
+
+          <div class="empty" id="historyEmpty">
+            <div class="empty-art" aria-hidden="true">
+              <svg viewBox="0 0 420 150" fill="none">
+                <rect x="20" y="22" width="380" height="106" rx="53" fill="#06070a" fill-opacity=".48" stroke="rgba(255,255,255,.82)" stroke-width="2.2"/>
+                <g fill="#fbfaf7">
+                  <rect x="92" y="57" width="11" height="36" rx="5.5" class="eq-bar b1"/>
+                  <rect x="116" y="63" width="11" height="24" rx="5.5" class="eq-bar b2"/>
+                  <rect x="140" y="68" width="11" height="14" rx="5.5" class="eq-bar b3"/>
+                  <rect x="164" y="60" width="11" height="30" rx="5.5" class="eq-bar b4"/>
+                  <rect x="188" y="52" width="11" height="46" rx="5.5" class="eq-bar b5"/>
+                  <rect x="212" y="49" width="11" height="52" rx="5.5" class="eq-bar b6"/>
+                  <rect x="236" y="59" width="11" height="32" rx="5.5" class="eq-bar b7"/>
+                  <rect x="260" y="69" width="11" height="12" rx="6" class="eq-bar b8"/>
+                  <rect x="284" y="63" width="11" height="24" rx="5.5" class="eq-bar b9"/>
+                  <rect x="308" y="56" width="11" height="38" rx="5.5" class="eq-bar b10"/>
+                </g>
+              </svg>
+            </div>
+            <h2>هنوز متنی ثبت نشده</h2>
+            <p>در هر برنامه‌ای که می‌نویسید، <span class="inline-keys" id="emptyKeys"></span> را نگه دارید و صحبت کنید. متن نهایی همان‌جا پیست می‌شود.</p>
+          </div>
+        </section>
+
+        <section class="view" id="view-settings">
+          <div class="view-head">
+            <div>
+              <h1>تنظیمات</h1>
+              <p><span dir="ltr">FUtter</span> را با عادت خودتان هماهنگ کنید.</p>
+            </div>
+          </div>
+
+          <div class="settings-stack">
+            <div class="card">
+              <div class="card-title">شورتکات گفتار</div>
+              <p class="card-desc">روی کادر زیر بزنید و کلیدهای دلخواه را با هم فشار دهید. حداقل یکی از کلیدهای Control، Option/Alt یا Command/Windows لازم است.</p>
+              <button class="shortcut-box" id="settingsShortcut" type="button">
+                <span class="shortcut-value" id="settingsShortcutValue"></span>
+                <span class="shortcut-edit">تغییر</span>
+              </button>
+              <p class="field-msg" id="settingsShortcutMsg"></p>
+              <button class="link-btn" id="btnResetShortcut" type="button">بازنشانی به پیش‌فرض</button>
+            </div>
+
+            <div class="card row-card">
+              <div>
+                <div class="card-title">اجرا هنگام ورود به سیستم</div>
+                <p class="card-desc"><span dir="ltr">FUtter</span> بی‌صدا و بدون باز شدن پنجره در پس‌زمینه شروع می‌شود و در نوار منو / System Tray می‌ماند.</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="autostartToggle">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
+
+            <div class="card">
+              <div class="card-title">میکروفون</div>
+              <p class="card-desc">صدای ورودی برای تبدیل گفتار. اگر دستگاه دلخواه شما اینجا نیست، روی «بروزرسانی فهرست» بزنید.</p>
+              <div class="mic-row">
+                <select id="micSelect" class="select"></select>
+                <button class="soft-btn" id="btnRefreshMics" type="button">بروزرسانی فهرست</button>
+              </div>
+              <p class="field-msg" id="micMsg"></p>
+            </div>
+
+            <div class="card license-card">
+              <div class="card-title">درباره‌ی <span dir="ltr">FUtter</span></div>
+              <p class="card-desc">تبدیل گفتار به متن فارسی و انگلیسی، کاملاً روی دستگاه. صدا به هیچ سرور یا سرویس ابری ارسال نمی‌شود و تاریخچه فقط در حافظه‌ی همین دستگاه ذخیره می‌شود.</p>
+              <div class="license-meta">
+                <span class="badge">نرم‌افزار آزاد</span>
+                <span class="badge">GPL-3.0</span>
+                <span class="badge">tinyasr · en-fa</span>
+                <span class="badge">Silero VAD</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="onboarding hidden" id="onboarding">
+      <div class="onboarding-card">
+        <div class="onboarding-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 40" fill="none">
+            <rect x="2" y="2" width="60" height="36" rx="18" stroke="currentColor" stroke-width="2.4"/>
+            <rect x="15" y="14" width="3.2" height="12" rx="1.6" fill="currentColor"/>
+            <rect x="21.5" y="16" width="3.2" height="8" rx="1.6" fill="currentColor"/>
+            <rect x="28" y="13" width="3.2" height="14" rx="1.6" fill="currentColor"/>
+            <rect x="34.5" y="11" width="3.2" height="18" rx="1.6" fill="currentColor"/>
+            <rect x="41" y="15" width="3.2" height="10" rx="1.6" fill="currentColor"/>
+            <rect x="47.5" y="13.5" width="3.2" height="13" rx="1.6" fill="currentColor"/>
+          </svg>
+        </div>
+        <h1>به <span dir="ltr">FUtter</span> خوش آمدید</h1>
+        <p class="onboarding-lead">هر جا که می‌نویسید، کلیدها را نگه دارید و فارسی یا انگلیسی حرف بزنید؛ متن نهایی همان‌جا پیست می‌شود و صدایی از دستگاه خارج نمی‌شود.</p>
+
+        <section class="onboard-section">
+          <div class="section-title">
+            <span class="num">۱</span>
+            <div>
+              <b>شورتکات را انتخاب کنید</b>
+              <small>پیش‌فرض مناسب سیستم‌عامل شما آماده است؛ می‌توانید تغییرش دهید.</small>
+            </div>
+          </div>
+          <button class="shortcut-box" id="onboardShortcut" type="button">
+            <span class="shortcut-value" id="onboardShortcutValue"></span>
+            <span class="shortcut-edit">تغییر</span>
+          </button>
+          <p class="field-msg" id="onboardShortcutMsg"></p>
+        </section>
+
+        <section class="onboard-section">
+          <div class="section-title">
+            <span class="num">۲</span>
+            <div>
+              <b>دسترسی‌های لازم</b>
+              <small>برای شنیدن صدا و پیست‌کردن خودکار متن در برنامه‌ی مقصد.</small>
+            </div>
+          </div>
+
+          <div class="perm-row" id="permMicRow">
+            <div class="perm-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <div class="perm-text">
+              <b>میکروفون</b>
+              <small id="permMicDesc">برای ضبط صدای شما؛ پردازش روی همین دستگاه انجام می‌شود.</small>
+            </div>
+            <button class="soft-btn" id="btnProbeMic" type="button">فعال‌سازی</button>
+          </div>
+
+          <div class="perm-row hidden" id="permAxRow">
+            <div class="perm-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3.5 5.5 6v5.4c0 4.2 2.7 7.4 6.5 9.1 3.8-1.7 6.5-4.9 6.5-9.1V6L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.2 12.4 11 14.2l3.8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="perm-text">
+              <b>دسترس‌پذیری (Accessibility)</b>
+              <small id="permAxDesc">برای فرستادن خودکار Paste به برنامه‌ی فعال. در System Settings › Privacy &amp; Security › Accessibility گزینه‌ی FUtter را روشن کنید.</small>
+            </div>
+            <button class="soft-btn" id="btnOpenAx" type="button">باز کردن تنظیمات</button>
+          </div>
+        </section>
+
+        <button class="primary-btn wide" id="btnOnboardStart" type="button" disabled>شروع استفاده از <span dir="ltr">FUtter</span></button>
+        <p class="onboard-foot" id="onboardFoot">برای ادامه، دسترسی میکروفون را فعال کنید.</p>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="modal-card">
+        <h3 id="confirmTitle">پاک کردن همه‌ی تاریخچه؟</h3>
+        <p>این کار قابل بازگشت نیست و همه‌ی متن‌های ذخیره‌شده روی این دستگاه حذف می‌شوند.</p>
+        <div class="modal-actions">
+          <button class="ghost-btn" id="confirmCancel" type="button">انصراف</button>
+          <button class="danger-btn" id="confirmDelete" type="button">پاک کردن همه</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

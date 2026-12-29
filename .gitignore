@@ -1,0 +1,21 @@
+# Dependencies / build output
+target/
+node_modules/
+dist/
+src-tauri/gen/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+
+# Icons are generated from assets/icon.svg by `cargo tauri icon assets/icon.svg`
+src-tauri/icons/
