@@ -37,7 +37,7 @@ src-tauri/
   resources/models/         مدل‌های gz داخل نصب‌کننده
   tauri.conf.json           پنجره‌ها، باندل dmg/nsis/msi و منابع
   Info.plist                NSMicrophoneUsageDescription و LSUIElement
-.github/workflows/build.yml ساخت dmg برای macOS (arm64 و x64) و exe برای Windows + انتشار در Release تستی
+.github/workflows/build.yml ساخت dmg برای macOS (arm64 و x64) و exe برای Windows + انتشار dmgها در Release تستی
 ```
 
 ### چرا streaming و second pass جدا هستند؟
@@ -85,11 +85,10 @@ cargo tauri build
 # Windows: target/release/bundle/nsis/*.exe  و  target/release/bundle/msi/*.msi
 ```
 
-یا از GitHub Actions استفاده کنید: workflow «Build installers» (`.github/workflows/build.yml`) با push روی `main`، `workflow_dispatch` یا push تگ `v*` اجرا می‌شود. سه artifact می‌سازد (`FUtter-macos-arm64`، `FUtter-macos-x64`، `FUtter-windows-x64`) و سپس آن‌ها را در یک Release پیش‌انتشار با تگ `test-build` و نام‌های ثابت زیر قرار می‌دهد:
+یا از GitHub Actions استفاده کنید: workflow «Build installers» (`.github/workflows/build.yml`) با push روی `main`، `workflow_dispatch` یا push تگ `v*` اجرا می‌شود:
 
-- `FUtter-macos-arm64.dmg` (Apple Silicon)
-- `FUtter-macos-x64.dmg` (Intel)
-- `FUtter-windows-x64.exe` (نصب‌کننده‌ی NSIS)
+- دو dmg مک (`FUtter-macos-arm64.dmg` برای Apple Silicon و `FUtter-macos-x64.dmg` برای Intel) در Release پیش‌انتشار با تگ `test-build` منتشر می‌شوند.
+- نصب‌کننده‌ی ویندوز با نام `FUtter-windows-x64.exe` (NSIS) به‌عنوان artifact با نام `FUtter-windows-x64` در همان اجرای workflow آپلود می‌شود.
 
 buildها امضاشده نیستند؛ در مک اولین بار پس از باز کردن dmg، روی FUtter راست‌کلیک کنید و Open را بزنید (یا `xattr -dr com.apple.quarantine /Applications/FUtter.app`). برای توزیع عمومی باید Developer ID / کد امضای ویندوز و notarization اضافه شود. اگر از hardened runtime در مک استفاده می‌کنید، entitlement مربوط به `com.apple.security.device.audio-input` را هم اضافه کنید.
 
