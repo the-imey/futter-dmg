@@ -529,7 +529,8 @@ fn start_recording(app: &AppHandle) {
 
 fn stop_recording(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if let Some(ctx) = state.active.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+    let active = state.active.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ctx) = active.as_ref() {
         ctx.stop.store(true, Ordering::SeqCst);
     }
 }
