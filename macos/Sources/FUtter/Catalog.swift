@@ -1,3 +1,4 @@
+import CFUtterCore
 import Foundation
 
 struct Catalog: Decodable {
