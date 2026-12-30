@@ -63,9 +63,12 @@ and emits `dist/FUtter-0.1.0-win-x64.zip`.
 
 ## First launch notes
 
-- macOS builds are ad-hoc signed and not notarised. If Gatekeeper blocks the
-  first launch, right-click the app and choose Open, or run
-  `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+- macOS builds are ad-hoc signed and not notarised. Open the DMG and run
+  `Install FUtter.command`; it copies the app to Applications, clears the
+  download quarantine and opens it. If the app is already in Applications and
+  macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+- The macOS app shows only a text **FUtter** wordmark inside the app; the app
+  icon is used only for the bundle, Dock and menu bar.
 - The macOS app needs Microphone, Input Monitoring (global shortcut),
   Accessibility (focused-field check) and Paste/Post Events access. All four are
   explained in the onboarding Access step and can be granted later in Settings.

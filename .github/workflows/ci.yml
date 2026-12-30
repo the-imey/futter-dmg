@@ -25,7 +25,7 @@ jobs:
 
   macos:
     name: macOS arm64 build
-    runs-on: macos-15-intel
+    runs-on: macos-15
     env:
       FUTTER_VERSION: 0.1.0
       RUST_TARGET: aarch64-apple-darwin
