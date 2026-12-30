@@ -286,8 +286,11 @@ final class HotkeyMonitor {
             CGEvent.tapEnable(tap: tap, enable: true)
             self.tap = tap
             self.source = source
+            let mode = option == .listenOnly ? "listenOnly" : "defaultTap"
+            FutterLog.write("hotkey tap ready (\(mode)): \(shortcut.displayName)")
             return true
         }
+        FutterLog.write("hotkey tap unavailable; enable Input Monitoring and Accessibility")
         return false
     }
 
@@ -332,6 +335,7 @@ final class HotkeyMonitor {
     private func setDown(_ down: Bool) {
         guard down != isDown else { return }
         isDown = down
+        FutterLog.write("hotkey \(down ? "down" : "up"): \(shortcut.displayName)")
         let action = { [weak self] in
             guard let self else { return }
             if down { self.onPress?() } else { self.onRelease?() }

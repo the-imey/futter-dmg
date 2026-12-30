@@ -41,7 +41,7 @@ struct ShortcutRecorderView: View {
                 }
             }
 
-            Text(validationMessage ?? "Click, then press and release a modifier key (⌥, ⌃, ⌘, ⇧), or hold a modifier with another key. Function keys can be used alone. Escape cancels.")
+            Text(validationMessage ?? "Click, then press and release a modifier key (⌥, ⌃, ⌘, ⇧), or hold a modifier with another key. Function keys can be used alone. Escape cancels. System shortcuts such as ⌘Q, ⌘W, ⌘Space and ⌘Tab are skipped.")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(validationMessage == nil ? Palette.secondary : Palette.error)
                 .fixedSize(horizontal: false, vertical: true)
@@ -76,6 +76,12 @@ struct ShortcutRecorderView: View {
     }
 
     private func commit(_ config: ShortcutConfig) {
+        if let message = ShortcutConfig.reservedMessage(modifiers: config.modifiers, keyCode: config.keyCode) {
+            validationMessage = message
+            heldModifiers = 0
+            usedKeyDuringHold = false
+            return
+        }
         shortcut = config
         validationMessage = nil
         stop()

@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
@@ -24,6 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.bootstrap()
         setupStatusItem()
 
+        if CommandLine.arguments.contains("--overlay-selftest") {
+            runOverlaySelfTest()
+            return
+        }
+
         if !model.onboardingDone {
             showOnboarding()
         } else {
@@ -33,8 +39,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func startupLog(_ message: String) {
-        let line = "FUtter startup: \(message)\n"
-        FileHandle.standardError.write(Data(line.utf8))
+        FutterLog.write("FUtter startup: \(message)", echo: true)
+    }
+
+    private func runOverlaySelfTest() {
+        model.overlayMode = .listening
+        model.liveWords = [DisplayWord(id: "selftest-0", text: "FUtter", join: false)]
+        model.updateCapsuleSize()
+        model.overlayVisible = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, let overlay = self.overlayController else {
+                FutterLog.write("FUtter selftest: visible=false reason=no-controller", echo: true)
+                exit(1)
+            }
+            let frame = overlay.overlayFrame
+            let visible = overlay.isOverlayVisible
+            let heightOK = abs(frame.height - OverlayMetrics.baseHeight) < 0.6
+            let widthOK = frame.width >= OverlayMetrics.baseHeight && frame.width <= OverlayMetrics.maxWidth + 0.6
+            FutterLog.write(
+                "FUtter selftest: visible=\(visible) width=\(String(format: "%.1f", Double(frame.width))) height=\(String(format: "%.1f", Double(frame.height)))",
+                echo: true
+            )
+            exit(visible && heightOK && widthOK ? 0 : 1)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

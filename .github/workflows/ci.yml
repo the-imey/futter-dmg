@@ -27,7 +27,7 @@ jobs:
     name: macOS universal build
     runs-on: macos-15-intel
     env:
-      FUTTER_VERSION: 0.1.1
+      FUTTER_VERSION: 0.1.2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -42,8 +42,8 @@ jobs:
         with:
           name: FUtter-macOS-universal
           path: |
-            dist/FUtter-0.1.1-universal.dmg
-            dist/FUtter-0.1.1-universal.zip
+            dist/FUtter-0.1.2-universal.dmg
+            dist/FUtter-0.1.2-universal.zip
           if-no-files-found: error
 
   windows:
@@ -83,16 +83,18 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-2
+          tag_name: mac-test-build-3
           target_commitish: ${{ github.sha }}
-          name: FUtter macOS test build 0.1.1
+          name: FUtter macOS test build 0.1.2
           prerelease: true
           body: |
             FUtter for macOS (universal: Apple Silicon and Intel).
 
-            The app is ad-hoc signed and not notarised. Open the DMG, then run `Install FUtter.command` (recommended) or drag the app to Applications. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+            The app is ad-hoc signed and not notarised. Open the DMG and run `Install FUtter.command` (recommended), or drag the app to Applications. If you open FUtter from Downloads or the DMG, it now copies itself to Applications and reopens there automatically. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+
+            The floating overlay is now one quarter of the previous size. Shortcut recording skips reserved macOS combinations, and diagnostics are written to `~/Library/Logs/FUtter/futter.log`.
 
             The model files are downloaded from the official tinyasr repository after you press Download in the app.
           files: |
-            artifacts/FUtter-0.1.1-universal.dmg
-            artifacts/FUtter-0.1.1-universal.zip
+            artifacts/FUtter-0.1.2-universal.dmg
+            artifacts/FUtter-0.1.2-universal.zip

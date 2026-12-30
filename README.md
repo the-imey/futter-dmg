@@ -28,10 +28,10 @@ downloaded from the internet.
   history stored locally as JSON.
 - Windows: tray app with low-level keyboard hook, WinUI 3 shell with Mica,
   click-through acrylic overlay, history stored locally as JSON.
-- Overlay: 120 x 120 px idle circle, horizontal expansion up to 900 px, wrapping
-  and vertical growth after the width limit, live transcript, audio-reactive
-  waveform, copy state. macOS animates each word with a 3D flip; Windows flips
-  the incoming text block with a 3D projection.
+- Overlay: quarter-size 30 x 30 pt idle circle, horizontal expansion up to 225 pt, wrapping
+  and vertical growth up to 120 pt after the width limit, live transcript, audio-reactive
+  waveform, copy state. macOS uses an AppKit/Core Animation panel and animates each word
+  with a 3D flip; Windows flips the incoming text block with a 3D projection.
 
 ## Build locally
 
@@ -41,15 +41,17 @@ downloaded from the internet.
 cargo test --manifest-path core/Cargo.toml
 ```
 
-### macOS (arm64)
+### macOS (universal: Apple Silicon + Intel)
 
 ```bash
 bash scripts/build-macos.sh
 ```
 
-This compiles the Rust static library for `aarch64-apple-darwin`, builds the
-SwiftPM executable, creates `AppIcon.icns` from `assets/AppIcon.png`, ad-hoc
-signs the app, and emits `dist/FUtter-0.1.0-arm64.zip` and `.dmg`.
+This compiles the Rust static library for `aarch64-apple-darwin` and
+`x86_64-apple-darwin`, builds the universal SwiftPM executable, creates
+`AppIcon.icns` from `assets/AppIcon.png`, ad-hoc signs the app, smoke-tests the
+normal window and the quarter-size overlay, and emits
+`dist/FUtter-0.1.2-universal.zip` and `.dmg`.
 
 ### Windows 11 (x64)
 
@@ -65,13 +67,16 @@ and emits `dist/FUtter-0.1.0-win-x64.zip`.
 
 - macOS builds are ad-hoc signed and not notarised. Open the DMG and run
   `Install FUtter.command`; it copies the app to Applications, clears the
-  download quarantine and opens it. If the app is already in Applications and
-  macOS says it is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+  download quarantine and opens it. Launching FUtter from Downloads or the
+  mounted DMG also copies it to Applications and reopens it there. If the app is
+  already in Applications and macOS says it is damaged, run
+  `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 - The macOS app shows only a text **FUtter** wordmark inside the app; the app
   icon is used only for the bundle, Dock and menu bar.
-- The macOS app needs Microphone, Input Monitoring (global shortcut),
-  Accessibility (focused-field check) and Paste/Post Events access. All four are
-  explained in the onboarding Access step and can be granted later in Settings.
+- The macOS app needs only Microphone, Input Monitoring (global shortcut) and
+  Accessibility (focused-field check and paste). All three are explained in the
+  onboarding Access step and can be granted later in Settings. Diagnostic logs
+  are written to `~/Library/Logs/FUtter/futter.log`.
 - Windows needs the microphone privacy toggle under Settings › Privacy & security
   › Microphone. The shortcut uses a local low-level keyboard hook and needs no
   extra permission.

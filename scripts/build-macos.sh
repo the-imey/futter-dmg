@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${FUTTER_VERSION:-0.1.1}"
+VERSION="${FUTTER_VERSION:-0.1.2}"
 ARM_TARGET="aarch64-apple-darwin"
 X64_TARGET="x86_64-apple-darwin"
 DIST="$ROOT/dist"
@@ -90,7 +90,7 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 spctl --assess --type execute --verbose=4 "$APP" 2>&1 || true
 
 echo "Smoke testing launch"
-"$CONTENTS/MacOS/FUtter" >"$DIST/smoke.log" 2>&1 &
+"$CONTENTS/MacOS/FUtter" --no-self-install >"$DIST/smoke.log" 2>&1 &
 SMOKE_PID=$!
 sleep 4
 if kill -0 "$SMOKE_PID" 2>/dev/null; then
@@ -106,6 +106,36 @@ fi
 cat "$DIST/smoke.log" || true
 if ! grep -Eq "FUtter startup: visibleWindows=[1-9]" "$DIST/smoke.log"; then
     echo "Smoke test: no visible window was reported" >&2
+    exit 1
+fi
+
+echo "Smoke testing quarter-size overlay"
+SELFTEST_LOG="$DIST/overlay-selftest.log"
+set +e
+"$CONTENTS/MacOS/FUtter" --no-self-install --overlay-selftest >"$SELFTEST_LOG" 2>&1 &
+SELFTEST_PID=$!
+SELFTEST_EXITED=0
+for _ in $(seq 1 24); do
+    if ! kill -0 "$SELFTEST_PID" 2>/dev/null; then
+        SELFTEST_EXITED=1
+        break
+    fi
+    sleep 0.25
+done
+if [ "$SELFTEST_EXITED" -eq 0 ]; then
+    kill "$SELFTEST_PID" 2>/dev/null || true
+fi
+wait "$SELFTEST_PID"
+SELFTEST_STATUS=$?
+set -e
+cat "$SELFTEST_LOG" || true
+if [ "$SELFTEST_STATUS" -ne 0 ]; then
+    echo "Overlay selftest: process failed (status $SELFTEST_STATUS)" >&2
+    sed -n '1,120p' "$HOME/Library/Logs/FUtter/futter.log" 2>/dev/null || true
+    exit 1
+fi
+if ! grep -Eq "FUtter selftest: visible=true width=[0-9.]+ height=30\.0" "$SELFTEST_LOG"; then
+    echo "Overlay selftest: quarter-size overlay geometry was not reported" >&2
     exit 1
 fi
 
@@ -142,13 +172,16 @@ READ_ME='FUtter for macOS (Apple Silicon and Intel)
 Option A (recommended): open Install FUtter.command, then confirm in Terminal.
 It copies FUtter.app to Applications, clears the download quarantine and opens the app.
 
-Option B: drag FUtter.app to Applications. If macOS says the app is damaged or
-cannot be verified, run this once in Terminal:
+Option B: drag FUtter.app to Applications yourself. If you launch FUtter from
+Downloads or from the mounted DMG, it copies itself to Applications and reopens
+there automatically. If macOS says the app is damaged or cannot be verified, run
+this once in Terminal:
 
     xattr -dr com.apple.quarantine /Applications/FUtter.app
 
 FUtter is ad-hoc signed, not notarised. After the first launch, grant Microphone,
-Input Monitoring, Accessibility and Paste access in the onboarding Access step.
+Input Monitoring and Accessibility in the onboarding Access step. Restart FUtter
+once if macOS asks you to after enabling Input Monitoring or Accessibility.
 '
 
 rm -rf "$DIST/dmg-root" "$DIST/zip-root"

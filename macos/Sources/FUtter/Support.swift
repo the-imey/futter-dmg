@@ -42,6 +42,44 @@ struct ShortcutConfig: Codable, Equatable {
     }
 
     var isModifierOnly: Bool { keyCode == nil }
+
+    /// Returns a message when the combination is owned by macOS or the active
+    /// app's menus, so holding it would close windows, quit apps or open system UI.
+    static func reservedMessage(modifiers: UInt, keyCode: UInt16?) -> String? {
+        guard let keyCode else { return nil }
+        let command = modifiers & commandBit != 0
+        let option = modifiers & optionBit != 0
+        let control = modifiers & controlBit != 0
+        let shift = modifiers & shiftBit != 0
+
+        var reason: String?
+        if command {
+            switch keyCode {
+            case 12: reason = "⌘Q quits the active app"
+            case 13: reason = "⌘W closes the active window"
+            case 4: reason = "⌘H hides the active app"
+            case 46: reason = "⌘M minimizes the active window"
+            case 48: reason = "⌘Tab switches between apps"
+            case 49: reason = "⌘Space opens Spotlight"
+            case 50: reason = "⌘` cycles windows"
+            case 20, 21, 23:
+                if shift {
+                    reason = "⌘⇧3/4/5 takes a screenshot"
+                }
+            case 53:
+                if option {
+                    reason = "⌥⌘Esc opens Force Quit"
+                }
+            default:
+                break
+            }
+        }
+        if reason == nil && control && !command && !option && [123, 124, 125, 126].contains(keyCode) {
+            reason = "Control-arrow switches Spaces or Mission Control"
+        }
+        guard let reason else { return nil }
+        return "\(reason). Pick another shortcut."
+    }
 }
 
 final class ShortcutFlags {

@@ -415,7 +415,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Wordmark(size: 21)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Version 0.1.1")
+                            Text("Version 0.1.2")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                             Text("Offline dictation powered by tinyasr. Audio and history stay on this device.")

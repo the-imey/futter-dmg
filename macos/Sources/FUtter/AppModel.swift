@@ -35,14 +35,16 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published var engineError: String?
     @Published var isRecording = false
     @Published var liveWords: [DisplayWord] = []
-    @Published var audioLevel: Double = 0
+    @Published var audioLevel: Double = 0 {
+        didSet { overlayController?.updateLevel(audioLevel) }
+    }
     @Published var overlayMode: OverlayMode = .idle
     @Published var overlayNotice: String?
     @Published var overlayVisible = false {
         didSet { overlayController?.setVisible(overlayVisible) }
     }
-    @Published var capsuleWidth: CGFloat = 120
-    @Published var capsuleHeight: CGFloat = 120
+    @Published var capsuleWidth: CGFloat = OverlayMetrics.baseHeight
+    @Published var capsuleHeight: CGFloat = OverlayMetrics.baseHeight
     @Published var finalText = ""
     @Published var permissions = PermissionState()
     @Published var hotkeyRunning = false
@@ -224,6 +226,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         saveSettings()
         hotkey.update(shortcut: shortcut)
         refreshHotkeyState()
+        FutterLog.write("shortcut set: \(shortcut.displayName)")
     }
 
     func setStartAtLogin(_ enabled: Bool) {
@@ -594,6 +597,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func hotkeyPressed() {
         guard !isRecording, !isCapturingShortcut else { return }
+        FutterLog.write("hotkey pressed: \(settings.shortcut.displayName)")
         guard permissions.microphone else {
             showOverlayNotice("Microphone access is needed")
             requestPermission(.microphone)
@@ -630,6 +634,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         do {
             try audio.start()
         } catch {
+            FutterLog.write("audio start failed: \(error.localizedDescription)")
             isRecording = false
             overlayNotice = error.localizedDescription
             overlayMode = .idle
@@ -640,6 +645,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func hotkeyReleased() {
         guard isRecording else { return }
+        FutterLog.write("hotkey released")
         isRecording = false
         audio.stop()
         audioLevel = 0
@@ -664,6 +670,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
 
         finalText = text
+        FutterLog.write("transcript finalized: \(text.count) characters")
         let entry = HistoryEntry(
             id: UUID(),
             text: text,
@@ -745,96 +752,25 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     // MARK: Overlay sizing
 
     func updateCapsuleSize() {
+        let size: (width: CGFloat, height: CGFloat)
         if overlayMode == .copied {
-            capsuleWidth = 120
-            capsuleHeight = 120
-            return
-        }
-
-        if liveWords.isEmpty {
-            guard let notice = overlayNotice, !notice.isEmpty else {
-                capsuleWidth = 120
-                capsuleHeight = 120
-                return
-            }
-            let size = measureCapsule(text: notice, fontSize: 17, maxWidth: 900, horizontalPadding: 80, verticalPadding: 44, minimumHeight: 120)
-            capsuleWidth = size.width
-            capsuleHeight = size.height
-            return
-        }
-
-        let text = joinDisplayWords(liveWords)
-        let font = overlayFontSize(27)
-        let single = (text as NSString).size(withAttributes: [.font: font]).width
-        if single <= 900 - 128 {
-            capsuleWidth = max(120, ceil(single) + 128)
-            capsuleHeight = 120
-        } else {
-            let maxTextWidth: CGFloat = 900 - 128
-            let rect = (text as NSString).boundingRect(
-                with: NSSize(width: maxTextWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: [.font: font]
-            )
-            capsuleWidth = 900
-            capsuleHeight = min(480, max(120, ceil(rect.height) + 64))
-        }
-    }
-
-    private func measureCapsule(
-        text: String,
-        fontSize: CGFloat,
-        maxWidth: CGFloat,
-        horizontalPadding: CGFloat,
-        verticalPadding: CGFloat,
-        minimumHeight: CGFloat
-    ) -> (width: CGFloat, height: CGFloat) {
-        let font: NSFont = fontSize < 22
-            ? roundedFont(size: fontSize, weight: .medium)
-            : overlayFontSize(fontSize)
-        let single = (text as NSString).size(withAttributes: [.font: font]).width
-        if single <= maxWidth - horizontalPadding {
-            return (max(120, ceil(single) + horizontalPadding), minimumHeight)
-        }
-        let rect = (text as NSString).boundingRect(
-            with: NSSize(width: maxWidth - horizontalPadding, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font]
-        )
-        return (maxWidth, min(480, max(minimumHeight, ceil(rect.height) + verticalPadding)))
-    }
-
-    private func overlayFontSize(_ size: CGFloat) -> NSFont {
-        if settings.languageCode == "fa" || settings.languageCode == "ur" || settings.languageCode == "ar" {
-            return FontRegistry.persianNSFont(size: size, weight: .medium)
-        }
-        return roundedFont(size: size, weight: .semibold)
-    }
-
-    private func roundedFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
-        let base = NSFont.systemFont(ofSize: size, weight: weight)
-        if let rounded = base.fontDescriptor.withDesign(.rounded) {
-            return NSFont(descriptor: rounded, size: size) ?? base
-        }
-        return base
-    }
-
-    private func joinDisplayWords(_ words: [DisplayWord]) -> String {
-        var result = ""
-        for (index, word) in words.enumerated() {
-            if index == 0 {
-                result = word.text
-            } else if word.join {
-                result += word.text
+            size = (OverlayMetrics.baseHeight, OverlayMetrics.baseHeight)
+        } else if liveWords.isEmpty {
+            if let notice = overlayNotice, !notice.isEmpty {
+                size = OverlayMetrics.capsuleSizeForNotice(notice)
             } else {
-                result += " " + word.text
+                size = (OverlayMetrics.baseHeight, OverlayMetrics.baseHeight)
             }
+        } else {
+            size = OverlayMetrics.capsuleSizeForWords(liveWords, languageCode: settings.languageCode)
         }
-        return result
+        capsuleWidth = size.width
+        capsuleHeight = size.height
+        overlayController?.stateDidChange()
     }
 
     var overlayIsRTL: Bool {
-        ["fa", "ar", "ur", "he"].contains(settings.languageCode)
+        OverlayMetrics.isRTL(languageCode: settings.languageCode)
     }
 
     // MARK: Clipboard and history
