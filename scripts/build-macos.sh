@@ -27,11 +27,20 @@ chmod 755 "$CONTENTS/MacOS/FUtter"
 cp "$ROOT/macos/Info.plist" "$CONTENTS/Info.plist"
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
+BUNDLE_COUNT=0
 for bundle in "$BIN_DIR"/*.bundle; do
     if [ -d "$bundle" ]; then
         cp -R "$bundle" "$CONTENTS/Resources/"
+        BUNDLE_COUNT=$((BUNDLE_COUNT + 1))
     fi
 done
+if [ "$BUNDLE_COUNT" -eq 0 ]; then
+    echo "SwiftPM resource bundle was not produced; Bundle.module would crash on launch." >&2
+    find "$BIN_DIR" -maxdepth 2 -print >&2
+    exit 1
+fi
+echo "Bundled resources:"
+ls -la "$CONTENTS/Resources"
 
 ICON_SOURCE="$ROOT/assets/AppIcon.png"
 if [ -f "$ICON_SOURCE" ]; then
@@ -67,6 +76,22 @@ xattr -cr "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 # Gatekeeper assessment is expected to reject ad-hoc builds; print it for diagnostics only.
 spctl --assess --type execute --verbose=4 "$APP" 2>&1 || true
+
+echo "Smoke testing launch"
+"$CONTENTS/MacOS/FUtter" >"$DIST/smoke.log" 2>&1 &
+SMOKE_PID=$!
+sleep 4
+if kill -0 "$SMOKE_PID" 2>/dev/null; then
+    echo "Smoke test: process stayed alive"
+    kill "$SMOKE_PID" 2>/dev/null || true
+    wait "$SMOKE_PID" 2>/dev/null || true
+else
+    echo "Smoke test: process exited during startup" >&2
+    cat "$DIST/smoke.log" >&2 || true
+    find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'FUtter*' -print -exec tail -100 {} \; 2>/dev/null || true
+    exit 1
+fi
+cat "$DIST/smoke.log" || true
 
 HELPER_NAME="Install FUtter.command"
 HELPER_CONTENT='#!/bin/bash
