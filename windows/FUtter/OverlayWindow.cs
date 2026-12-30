@@ -471,14 +471,19 @@ public sealed class OverlayWindow : Window
     {
         var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         RectInt32 work = display.WorkArea;
-        int w = Math.Max(120, (int)Math.Round(width));
-        int h = Math.Max(120, (int)Math.Round(height));
+        double dpi = NativeMethods.GetDpiForWindow(_hwnd);
+        double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        int logicalW = Math.Max(120, (int)Math.Round(width));
+        int logicalH = Math.Max(120, (int)Math.Round(height));
+        int w = Math.Max(1, (int)Math.Round(logicalW * scale));
+        int h = Math.Max(1, (int)Math.Round(logicalH * scale));
         int x = work.X + (work.Width - w) / 2;
-        int y = work.Y + work.Height - h - 18;
+        int y = work.Y + work.Height - h - (int)Math.Round(18 * scale);
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
 
-        int radius = h <= 140 ? h / 2 : 44;
-        _capsule.CornerRadius = new CornerRadius(radius);
+        int logicalRadius = logicalH <= 140 ? logicalH / 2 : 44;
+        int radius = Math.Max(1, (int)Math.Round(logicalRadius * scale));
+        _capsule.CornerRadius = new CornerRadius(logicalRadius);
         IntPtr region = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
         if (region != IntPtr.Zero)
         {

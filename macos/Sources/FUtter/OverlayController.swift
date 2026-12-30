@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 final class OverlayController {
-    static let panelSize = NSSize(width: 960, height: 460)
+    static let panelSize = NSSize(width: 960, height: 540)
 
     private let model: AppModel
     private let panel: NSPanel
