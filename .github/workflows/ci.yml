@@ -69,3 +69,31 @@ jobs:
           name: FUtter-Windows-x64
           path: dist/FUtter-0.1.0-win-x64.zip
           if-no-files-found: error
+
+  release:
+    name: Publish native test build
+    needs: [macos, windows]
+    if: github.repository == 'the-imey/futter-dmg' && github.event_name == 'push' && github.ref == 'refs/heads/native-desktop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-test-build
+          name: FUtter native desktop test build
+          prerelease: true
+          body: |
+            Native desktop FUtter test builds.
+
+            - macOS arm64 (Apple Silicon): ad-hoc signed, not notarised. If Gatekeeper blocks the first launch, run `xattr -dr com.apple.quarantine /Applications/FUtter.app`.
+            - Windows 11 x64: unpackaged WinUI 3 app; unzip and run `FUtter.exe`.
+
+            The model files are downloaded from the official tinyasr repository after you press Download in the app.
+          files: |
+            artifacts/FUtter-macOS-arm64/FUtter-0.1.0-arm64.dmg
+            artifacts/FUtter-macOS-arm64/FUtter-0.1.0-arm64.zip
+            artifacts/FUtter-Windows-x64/FUtter-0.1.0-win-x64.zip

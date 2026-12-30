@@ -61,6 +61,18 @@ Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
 and emits `dist/FUtter-0.1.0-win-x64.zip`.
 
+## First launch notes
+
+- macOS builds are ad-hoc signed and not notarised. If Gatekeeper blocks the
+  first launch, right-click the app and choose Open, or run
+  `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+- The macOS app needs Microphone, Input Monitoring (global shortcut),
+  Accessibility (focused-field check) and Paste/Post Events access. All four are
+  explained in the onboarding Access step and can be granted later in Settings.
+- Windows needs the microphone privacy toggle under Settings › Privacy & security
+  › Microphone. The shortcut uses a local low-level keyboard hook and needs no
+  extra permission.
+
 ## Verification status
 
 The repository was created on a phone without a local shell, so the native
