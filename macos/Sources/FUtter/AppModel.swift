@@ -14,7 +14,7 @@ enum OverlayMode {
     case copied
 }
 
-final class AppModel: NSObject, ObservableObject {
+final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = AppModel()
 
     // MARK: Published state
