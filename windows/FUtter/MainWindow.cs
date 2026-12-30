@@ -170,7 +170,7 @@ public sealed class MainWindow : Window
             Content = row,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = selected ? Ui.Ink : new SolidColorBrush(Windows.UI.Colors.Transparent),
+            Background = selected ? Ui.Ink : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(13),
             Padding = new Thickness(12, 9, 12, 9)
@@ -277,7 +277,7 @@ public sealed class MainWindow : Window
             Content = Ui.Card(stack, 16, 18, new SolidColorBrush(Windows.UI.Color.FromArgb(copied ? (byte)225 : (byte)165, 255, 255, 255))),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Windows.UI.Colors.Transparent),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0)
         };
@@ -368,7 +368,7 @@ public sealed class MainWindow : Window
             Grid.SetColumn(info, 0);
             packGrid.Children.Add(info);
 
-            UIElement control;
+            FrameworkElement control;
             if (_model.SelectedPackInstalled && _model.AssetsInstalled)
             {
                 control = _model.EngineReady ? Ui.Pill("Ready", true) : Ui.Pill(string.IsNullOrEmpty(_model.EngineError) ? "Preparing…" : "Load failed");

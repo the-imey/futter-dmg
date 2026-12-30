@@ -207,7 +207,7 @@ public sealed class OnboardingWindow : Window
             Grid.SetColumn(left, 0);
             cardGrid.Children.Add(left);
 
-            UIElement control;
+            FrameworkElement control;
             if (_model.SelectedPackInstalled && _model.AssetsInstalled)
             {
                 if (_model.EngineReady)
