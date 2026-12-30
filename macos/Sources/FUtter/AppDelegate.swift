@@ -28,7 +28,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             showOnboarding()
         } else {
             model.reconcileLoginItem()
+            showMainWindow()
         }
+    }
+
+    private func startupLog(_ message: String) {
+        let line = "FUtter startup: \(message)\n"
+        FileHandle.standardError.write(Data(line.utf8))
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            if model.onboardingDone {
+                showMainWindow()
+            } else {
+                showOnboarding()
+            }
+        }
+        return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -150,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.makeKeyAndOrderFront(nil)
         mainWindow = window
         NSApp.activate(ignoringOtherApps: true)
+        startupLog("visibleWindows=\(NSApp.windows.filter(\.isVisible).count) screen=main")
     }
 
     private func showOnboarding() {
@@ -173,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.makeKeyAndOrderFront(nil)
         onboardingWindow = window
         NSApp.activate(ignoringOtherApps: true)
+        startupLog("visibleWindows=\(NSApp.windows.filter(\.isVisible).count) screen=onboarding")
     }
 
     private func finishOnboarding() {

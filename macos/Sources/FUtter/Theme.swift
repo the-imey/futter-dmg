@@ -248,7 +248,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             )
             .shadow(color: Color.black.opacity(0.20), radius: 10, x: 0, y: 5)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
     }
 }
 
@@ -271,7 +271,7 @@ struct SecondaryButtonStyle: ButtonStyle {
                     .strokeBorder(Palette.hairline, lineWidth: 0.8)
             )
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
     }
 }
 

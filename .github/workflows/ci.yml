@@ -24,16 +24,15 @@ jobs:
         run: cargo test --manifest-path core/Cargo.toml
 
   macos:
-    name: macOS arm64 build
-    runs-on: macos-26
+    name: macOS universal build
+    runs-on: macos-15-intel
     env:
       FUTTER_VERSION: 0.1.0
-      RUST_TARGET: aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
@@ -41,10 +40,10 @@ jobs:
         run: bash scripts/build-macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: FUtter-macOS-arm64
+          name: FUtter-macOS-universal
           path: |
-            dist/FUtter-0.1.0-arm64.dmg
-            dist/FUtter-0.1.0-arm64.zip
+            dist/FUtter-0.1.0-universal.dmg
+            dist/FUtter-0.1.0-universal.zip
           if-no-files-found: error
 
   windows:
@@ -80,7 +79,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: FUtter-macOS-arm64
+          name: FUtter-macOS-universal
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
@@ -89,11 +88,11 @@ jobs:
           name: FUtter macOS test build
           prerelease: true
           body: |
-            FUtter for macOS arm64 (Apple Silicon).
+            FUtter for macOS (universal: Apple Silicon and Intel).
 
             The app is ad-hoc signed and not notarised. Open the DMG, then run `Install FUtter.command` (recommended) or drag the app to Applications. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 
             The model files are downloaded from the official tinyasr repository after you press Download in the app.
           files: |
-            artifacts/FUtter-0.1.0-arm64.dmg
-            artifacts/FUtter-0.1.0-arm64.zip
+            artifacts/FUtter-0.1.0-universal.dmg
+            artifacts/FUtter-0.1.0-universal.zip

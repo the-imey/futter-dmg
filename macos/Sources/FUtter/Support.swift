@@ -137,8 +137,8 @@ func displayWords(committed: [CoreWord], partial: [CoreWord]) -> [DisplayWord] {
 
 enum FontRegistry {
     private static let registered: Void = {
-        guard let url = Bundle.module.url(forResource: "YekanBakhFaNum-VF", withExtension: "ttf")
-            ?? Bundle.module.url(forResource: "YekanBakhFaNum-VF", withExtension: "ttf", subdirectory: "Resources") else {
+        let url = bundledFontURL()
+        guard let url else {
             NSLog("FUtter: Yekan Bakh font is missing from the app bundle")
             return
         }
@@ -157,6 +157,17 @@ enum FontRegistry {
     }()
 
     private(set) static var postScriptName: String?
+
+    /// Prefer the font copied directly into Contents/Resources so startup does
+    /// not depend on the SwiftPM resource-bundle accessor (which calls fatalError
+    /// when the bundle name or placement is unexpected).
+    private static func bundledFontURL() -> URL? {
+        if let direct = Bundle.main.url(forResource: "YekanBakhFaNum-VF", withExtension: "ttf") {
+            return direct
+        }
+        return Bundle.main.url(forResource: "YekanBakhFaNum-VF", withExtension: "ttf", subdirectory: "Resources")
+            ?? Bundle.module.url(forResource: "YekanBakhFaNum-VF", withExtension: "ttf", subdirectory: "Resources")
+    }
 
     static func registerIfNeeded() {
         _ = registered

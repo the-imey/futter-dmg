@@ -3,21 +3,30 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${FUTTER_VERSION:-0.1.0}"
-RUST_TARGET="${RUST_TARGET:-aarch64-apple-darwin}"
+ARM_TARGET="aarch64-apple-darwin"
+X64_TARGET="x86_64-apple-darwin"
 DIST="$ROOT/dist"
 APP="$DIST/FUtter.app"
 CONTENTS="$APP/Contents"
-ZIP="$DIST/FUtter-$VERSION-arm64.zip"
-DMG="$DIST/FUtter-$VERSION-arm64.dmg"
+ZIP="$DIST/FUtter-$VERSION-universal.zip"
+DMG="$DIST/FUtter-$VERSION-universal.dmg"
+CORE_UNIVERSAL_DIR="$ROOT/core/target/universal/release"
 
-echo "Building FUtter core for $RUST_TARGET"
-cargo build --release --manifest-path "$ROOT/core/Cargo.toml" --target "$RUST_TARGET"
-CORE_LIB_DIR="$ROOT/core/target/$RUST_TARGET/release"
+echo "Building FUtter core for $ARM_TARGET and $X64_TARGET"
+cargo build --release --manifest-path "$ROOT/core/Cargo.toml" --target "$ARM_TARGET"
+cargo build --release --manifest-path "$ROOT/core/Cargo.toml" --target "$X64_TARGET"
+mkdir -p "$CORE_UNIVERSAL_DIR"
+lipo -create \
+    "$ROOT/core/target/$ARM_TARGET/release/libfutter_core.a" \
+    "$ROOT/core/target/$X64_TARGET/release/libfutter_core.a" \
+    -output "$CORE_UNIVERSAL_DIR/libfutter_core.a"
+lipo -info "$CORE_UNIVERSAL_DIR/libfutter_core.a"
 
-echo "Building SwiftUI app (arm64)"
-export LIBRARY_PATH="$CORE_LIB_DIR${LIBRARY_PATH:+:$LIBRARY_PATH}"
-BIN_DIR="$(cd "$ROOT/macos" && LIBRARY_PATH="$CORE_LIB_DIR" swift build -c release --arch arm64 --show-bin-path)"
-(cd "$ROOT/macos" && LIBRARY_PATH="$CORE_LIB_DIR" swift build -c release --arch arm64 -Xlinker -L"$CORE_LIB_DIR")
+echo "Building universal SwiftUI app (arm64 + x86_64)"
+export LIBRARY_PATH="$CORE_UNIVERSAL_DIR${LIBRARY_PATH:+:$LIBRARY_PATH}"
+SWIFT_ARCH_FLAGS=(--arch arm64 --arch x86_64)
+BIN_DIR="$(cd "$ROOT/macos" && LIBRARY_PATH="$CORE_UNIVERSAL_DIR" swift build -c release "${SWIFT_ARCH_FLAGS[@]}" --show-bin-path)"
+(cd "$ROOT/macos" && LIBRARY_PATH="$CORE_UNIVERSAL_DIR" swift build -c release "${SWIFT_ARCH_FLAGS[@]}" -Xlinker -L"$CORE_UNIVERSAL_DIR")
 
 rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
@@ -41,6 +50,8 @@ if [ "$BUNDLE_COUNT" -eq 0 ]; then
 fi
 echo "Bundled resources:"
 ls -la "$CONTENTS/Resources"
+# Copy the licensed font directly too, so startup does not rely on Bundle.module.
+cp "$ROOT/assets/fonts/YekanBakhFaNum-VF.ttf" "$CONTENTS/Resources/YekanBakhFaNum-VF.ttf"
 
 ICON_SOURCE="$ROOT/assets/AppIcon.png"
 if [ -f "$ICON_SOURCE" ]; then
@@ -61,9 +72,10 @@ if [ -f "$ICON_SOURCE" ]; then
 fi
 
 echo "Checking executable architecture"
-lipo -archs "$CONTENTS/MacOS/FUtter"
-if ! lipo -archs "$CONTENTS/MacOS/FUtter" | grep -q "arm64"; then
-    echo "The built executable is not arm64" >&2
+ARCHS="$(lipo -archs "$CONTENTS/MacOS/FUtter")"
+echo "$ARCHS"
+if ! echo "$ARCHS" | grep -q "arm64" || ! echo "$ARCHS" | grep -q "x86_64"; then
+    echo "The built executable is not universal" >&2
     exit 1
 fi
 otool -L "$CONTENTS/MacOS/FUtter"
@@ -92,25 +104,40 @@ else
     exit 1
 fi
 cat "$DIST/smoke.log" || true
+if ! grep -Eq "FUtter startup: visibleWindows=[1-9]" "$DIST/smoke.log"; then
+    echo "Smoke test: no visible window was reported" >&2
+    exit 1
+fi
 
 HELPER_NAME="Install FUtter.command"
 HELPER_CONTENT='#!/bin/bash
-set -euo pipefail
+set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+LOG="$HOME/Library/Logs/FUtter-install.log"
+mkdir -p "$(dirname "$LOG")"
+exec > >(tee "$LOG") 2>&1
+fail() {
+    echo "FUtter install failed: $1"
+    osascript -e "display dialog \"FUtter could not be installed: $1\" buttons {\"OK\"} default button 1" >/dev/null 2>&1 || true
+    exit 1
+}
+[ -d "$HERE/FUtter.app" ] || fail "FUtter.app is missing next to this script"
 DEST_DIR="/Applications"
 if [ ! -w "$DEST_DIR" ]; then
     DEST_DIR="$HOME/Applications"
-    mkdir -p "$DEST_DIR"
+    mkdir -p "$DEST_DIR" || fail "cannot create $DEST_DIR"
 fi
 DEST="$DEST_DIR/FUtter.app"
 pkill -x FUtter 2>/dev/null || true
-rm -rf "$DEST"
-cp -R "$HERE/FUtter.app" "$DEST"
+sleep 1
+rm -rf "$DEST" || fail "cannot replace $DEST"
+cp -R "$HERE/FUtter.app" "$DEST" || fail "cannot copy FUtter.app to $DEST"
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 xattr -cr "$DEST" 2>/dev/null || true
-open "$DEST"
+echo "Installed to $DEST"
+open "$DEST" || fail "macOS refused to open $DEST"
 '
-READ_ME='FUtter for macOS (Apple Silicon)
+READ_ME='FUtter for macOS (Apple Silicon and Intel)
 
 Option A (recommended): open Install FUtter.command, then confirm in Terminal.
 It copies FUtter.app to Applications, clears the download quarantine and opens the app.
@@ -138,6 +165,18 @@ printf '%s' "$READ_ME" > "$DIST/zip-root/Read Me.txt"
 rm -f "$ZIP" "$DMG"
 ditto -c -k --sequesterRsrc "$DIST/zip-root" "$ZIP"
 hdiutil create -volname "FUtter" -srcfolder "$DIST/dmg-root" -ov -format UDZO "$DMG" >/dev/null
+
+echo "Verifying packaged installer permissions"
+MOUNT_CHECK="$DIST/mount-check"
+rm -rf "$MOUNT_CHECK"
+mkdir -p "$MOUNT_CHECK"
+hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT_CHECK" >/dev/null
+ls -l "$MOUNT_CHECK/Install FUtter.command" "$MOUNT_CHECK/FUtter.app/Contents/MacOS/FUtter"
+test -x "$MOUNT_CHECK/Install FUtter.command"
+test -x "$MOUNT_CHECK/FUtter.app/Contents/MacOS/FUtter"
+lipo -archs "$MOUNT_CHECK/FUtter.app/Contents/MacOS/FUtter"
+hdiutil detach "$MOUNT_CHECK" >/dev/null
+unzip -l "$ZIP" | sed -n '1,20p'
 
 echo "Built:"
 ls -lh "$ZIP" "$DMG"
