@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Test shared core
+        run: cargo test --manifest-path core/Cargo.toml
+
+  macos:
+    name: macOS arm64 build
+    runs-on: macos-15
+    env:
+      FUTTER_VERSION: 0.1.0
+      RUST_TARGET: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Build FUtter.app and DMG
+        run: bash scripts/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FUtter-macOS-arm64
+          path: |
+            dist/FUtter-0.1.0-arm64.dmg
+            dist/FUtter-0.1.0-arm64.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows 11 x64 build
+    runs-on: windows-latest
+    env:
+      FUTTER_VERSION: 0.1.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build WinUI 3 app
+        shell: pwsh
+        run: ./scripts/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FUtter-Windows-x64
+          path: dist/FUtter-0.1.0-win-x64.zip
+          if-no-files-found: error

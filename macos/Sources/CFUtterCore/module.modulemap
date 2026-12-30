@@ -1,0 +1,5 @@
+module CFUtterCore [system] {
+    header "include/futter_core.h"
+    link "futter_core"
+    export *
+}

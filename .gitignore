@@ -1,0 +1,12 @@
+.DS_Store
+target/
+core/target/
+macos/build/
+macos/DerivedData/
+windows/**/bin/
+windows/**/obj/
+windows/**/AppPackages/
+*.user
+*.suo
+.vs/
+.idea/
