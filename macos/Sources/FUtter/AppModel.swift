@@ -3,6 +3,7 @@ import ApplicationServices
 import AVFoundation
 import Combine
 import Foundation
+import QuartzCore
 import ServiceManagement
 
 enum OverlayMode {

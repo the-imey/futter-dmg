@@ -24,6 +24,16 @@ Write-Host "Publishing WinUI 3 app"
 if (Test-Path $PublishDir) { Remove-Item -Recurse -Force $PublishDir }
 New-Item -ItemType Directory -Force -Path $PublishDir | Out-Null
 dotnet publish $Project -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -o $PublishDir
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "dotnet publish failed ($LASTEXITCODE); XAML compiler diagnostics:"
+    Get-ChildItem -Path (Join-Path $Root "windows\FUtter\obj") -Recurse -Filter "output.json" -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Host "--- $($_.FullName) ---"
+        $text = Get-Content $_.FullName -Raw
+        if ($text -and $text.Length -gt 12000) { $text = $text.Substring($text.Length - 12000) }
+        Write-Host $text
+    }
+    throw "dotnet publish failed"
+}
 
 $zip = Join-Path $Dist "FUtter-$Version-win-x64.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

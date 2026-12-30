@@ -60,7 +60,7 @@ pub extern "C" fn futter_core_abi_version() -> u32 {
 /// Version of the linked tinyasr runtime.
 #[no_mangle]
 pub extern "C" fn futter_tinyasr_version() -> u32 {
-    crate::TINYASR_ABI_VERSION
+    crate::tinyasr_abi_version()
 }
 
 unsafe fn c_path<'a>(value: *const c_char, name: &str) -> Result<&'a str, String> {

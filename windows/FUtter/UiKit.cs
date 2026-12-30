@@ -221,7 +221,7 @@ public static class Ui
             string icon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
             if (File.Exists(icon))
             {
-                image.Source = new BitmapImage(new Uri(icon));
+                image.Source = new BitmapImage { UriSource = new Uri(icon) };
             }
         }
         catch

@@ -14,4 +14,6 @@ pub use ffi::*;
 pub const CORE_ABI_VERSION: u32 = 1;
 
 /// Version of the bundled tinyasr runtime expected by the catalog.
-pub const TINYASR_ABI_VERSION: u32 = tinyasr::version();
+pub fn tinyasr_abi_version() -> u32 {
+    tinyasr::version()
+}
