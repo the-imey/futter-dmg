@@ -7,6 +7,7 @@ final class OverlayController {
     private let overlayView: OverlayView
     private var currentSize = NSSize(width: OverlayMetrics.baseHeight, height: OverlayMetrics.baseHeight)
     private var isVisible = false
+    private var sizeGeneration = 0
 
     init(model: AppModel) {
         self.model = model
@@ -138,13 +139,15 @@ final class OverlayController {
         let frame = targetFrame(for: size, on: screen)
         let changed = abs(currentSize.width - size.width) > 0.25 || abs(currentSize.height - size.height) > 0.25
         currentSize = size
+        sizeGeneration += 1
+        let generation = sizeGeneration
         if animated && panel.isVisible && changed {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.22
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().setFrame(frame, display: true)
             } completionHandler: { [weak self] in
-                guard let self, self.panel.isVisible else { return }
+                guard let self, self.panel.isVisible, self.sizeGeneration == generation else { return }
                 self.panel.setFrame(frame, display: true)
                 self.panel.invalidateShadow()
                 self.overlayView.needsLayout = true

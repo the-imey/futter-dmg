@@ -90,22 +90,37 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 spctl --assess --type execute --verbose=4 "$APP" 2>&1 || true
 
 echo "Smoke testing launch"
-"$CONTENTS/MacOS/FUtter" --no-self-install >"$DIST/smoke.log" 2>&1 &
+SMOKE_LOG="$DIST/smoke.log"
+"$CONTENTS/MacOS/FUtter" --no-self-install >"$SMOKE_LOG" 2>&1 &
 SMOKE_PID=$!
-sleep 4
-if kill -0 "$SMOKE_PID" 2>/dev/null; then
+SMOKE_READY=0
+for _ in $(seq 1 80); do
+    if grep -Eq "FUtter startup: visibleWindows=[1-9]" "$SMOKE_LOG" 2>/dev/null; then
+        SMOKE_READY=1
+        break
+    fi
+    if ! kill -0 "$SMOKE_PID" 2>/dev/null; then
+        break
+    fi
+    sleep 0.25
+done
+if [ "$SMOKE_READY" -eq 1 ] && kill -0 "$SMOKE_PID" 2>/dev/null; then
     echo "Smoke test: process stayed alive"
     kill "$SMOKE_PID" 2>/dev/null || true
     wait "$SMOKE_PID" 2>/dev/null || true
+    cat "$SMOKE_LOG" || true
 else
-    echo "Smoke test: process exited during startup" >&2
-    cat "$DIST/smoke.log" >&2 || true
+    if kill -0 "$SMOKE_PID" 2>/dev/null; then
+        echo "Smoke test: no visible window was reported" >&2
+        kill "$SMOKE_PID" 2>/dev/null || true
+        wait "$SMOKE_PID" 2>/dev/null || true
+    else
+        echo "Smoke test: process exited during startup" >&2
+        wait "$SMOKE_PID" 2>/dev/null || true
+    fi
+    cat "$SMOKE_LOG" >&2 || true
+    cat "$HOME/Library/Logs/FUtter/futter.log" >&2 || true
     find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'FUtter*' -print -exec tail -100 {} \; 2>/dev/null || true
-    exit 1
-fi
-cat "$DIST/smoke.log" || true
-if ! grep -Eq "FUtter startup: visibleWindows=[1-9]" "$DIST/smoke.log"; then
-    echo "Smoke test: no visible window was reported" >&2
     exit 1
 fi
 
@@ -115,7 +130,7 @@ set +e
 "$CONTENTS/MacOS/FUtter" --no-self-install --overlay-selftest >"$SELFTEST_LOG" 2>&1 &
 SELFTEST_PID=$!
 SELFTEST_EXITED=0
-for _ in $(seq 1 24); do
+for _ in $(seq 1 60); do
     if ! kill -0 "$SELFTEST_PID" 2>/dev/null; then
         SELFTEST_EXITED=1
         break

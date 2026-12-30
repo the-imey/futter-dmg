@@ -12,18 +12,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         NSApp.appearance = NSAppearance(named: .aqua)
+        FutterLog.write("launch: didFinishLaunching")
 
         let overlay = OverlayController(model: model)
         overlayController = overlay
         model.overlayController = overlay
         overlay.setVisible(false)
+        FutterLog.write("launch: overlay controller ready")
 
         model.onOnboardingFinished = { [weak self] in
             DispatchQueue.main.async { self?.finishOnboarding() }
         }
 
         model.bootstrap()
+        FutterLog.write("launch: bootstrap complete")
         setupStatusItem()
+        FutterLog.write("launch: status item ready")
 
         if CommandLine.arguments.contains("--overlay-selftest") {
             runOverlaySelfTest()
