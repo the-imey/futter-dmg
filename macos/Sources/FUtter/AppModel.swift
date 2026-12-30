@@ -589,9 +589,9 @@ final class AppModel: NSObject, ObservableObject {
         recordingStartedAt = Date()
         isRecording = true
         overlayMode = .listening
-        overlayVisible = true
         audioLevel = 0
         updateCapsuleSize()
+        overlayVisible = true
         speech.start()
         do {
             try audio.start()

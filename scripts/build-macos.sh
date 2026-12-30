@@ -49,7 +49,7 @@ if [ -f "$ICON_SOURCE" ]; then
 fi
 
 echo "Ad-hoc signing (not Developer ID signed and not notarised)"
-codesign --force --deep --sign - --timestamp=none "$APP"
+codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP" || true
 
 mkdir -p "$DIST"
