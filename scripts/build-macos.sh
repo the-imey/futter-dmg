@@ -62,11 +62,11 @@ otool -L "$CONTENTS/MacOS/FUtter"
 echo "Ad-hoc signing (not Developer ID signed and not notarised)"
 xattr -cr "$APP"
 codesign --force --deep --sign - "$APP"
-codesign --verify --deep --strict --verbose=2 "$APP"
 codesign -dv --verbose=4 "$APP" 2>&1 | sed -n '1,20p'
+xattr -cr "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
 # Gatekeeper assessment is expected to reject ad-hoc builds; print it for diagnostics only.
 spctl --assess --type execute --verbose=4 "$APP" 2>&1 || true
-xattr -cr "$APP"
 
 HELPER_NAME="Install FUtter.command"
 HELPER_CONTENT='#!/bin/bash
