@@ -143,20 +143,8 @@ private struct LanguageStep: View {
                     .tracking(1.4)
                     .foregroundStyle(Palette.secondary)
 
-                Picker(
-                    "Dictation language",
-                    selection: Binding(
-                        get: { model.settings.languageCode },
-                        set: { model.selectLanguage($0) }
-                    )
-                ) {
-                    ForEach(languages) { language in
-                        Text("\(language.name) — \(language.nativeName)").tag(language.code)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(maxWidth: 380, alignment: .leading)
+                LanguageMenu(model: model)
+                    .frame(maxWidth: 420, alignment: .leading)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,7 +155,7 @@ private struct LanguageStep: View {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(selected.nativeName)  ·  \(selected.name)")
-                                .font(selected.code == "fa" ? FontRegistry.persianFont(size: 20, weight: .semibold) : .system(size: 20, weight: .semibold))
+                                .font(selected.code == "fa" ? FontRegistry.persianFont(size: 20, weight: .medium) : .system(size: 20, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                             Text("Model pack: \(packDisplayName(pack, catalog: model.catalog))")
                                 .font(.system(size: 12, weight: .regular))
@@ -258,7 +246,8 @@ private struct ShortcutStep: View {
                     shortcut: Binding(
                         get: { model.settings.shortcut },
                         set: { model.setShortcut($0) }
-                    )
+                    ),
+                    onRecordingChanged: { model.setShortcutCaptureActive($0) }
                 )
                 Divider().opacity(0.4)
                 HStack(spacing: 8) {
@@ -304,6 +293,8 @@ private struct PermissionsStep: View {
                     PermissionRow(model: model, kind: kind)
                 }
             }
+
+            HotkeyStatusNotice(model: model)
 
             HStack(spacing: 10) {
                 Image(systemName: model.permissions.allGranted ? "checkmark.seal.fill" : "exclamationmark.triangle")
@@ -362,6 +353,49 @@ struct PermissionRow: View {
             }
         }
         .padding(compact ? 12 : 15)
+        .panelSurface(cornerRadius: 18)
+    }
+}
+
+struct HotkeyStatusNotice: View {
+    @ObservedObject var model: AppModel
+
+    private var hasSomePermission: Bool {
+        model.permissions.inputMonitoring || model.permissions.accessibility
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: model.hotkeyRunning ? "checkmark.circle.fill" : (hasSomePermission ? "arrow.clockwise.circle.fill" : "keyboard.badge.exclamationmark"))
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(model.hotkeyRunning ? Palette.sage : Palette.amber)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.hotkeyRunning
+                     ? "Global shortcut is active"
+                     : (hasSomePermission ? "Restart FUtter to activate the shortcut" : "Input Monitoring is needed for the shortcut"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                Text(model.hotkeyRunning
+                     ? "Hold \(model.settings.shortcut.displayName) in any app to start dictating."
+                     : (hasSomePermission
+                        ? "macOS keeps an earlier event-tap permission until the app restarts. Restart FUtter once after enabling Input Monitoring or Accessibility."
+                        : "Enable FUtter in System Settings › Privacy & Security › Input Monitoring, then return here."))
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if !model.hotkeyRunning {
+                if hasSomePermission {
+                    Button("Restart FUtter") { model.restartApp() }
+                        .buttonStyle(PrimaryButtonStyle(compact: true))
+                } else {
+                    Button("Open Settings") { model.openPrivacySettings(for: .inputMonitoring) }
+                        .buttonStyle(SecondaryButtonStyle(compact: true))
+                }
+            }
+        }
+        .padding(14)
         .panelSurface(cornerRadius: 18)
     }
 }

@@ -3,10 +3,11 @@ import SwiftUI
 
 struct ShortcutRecorderView: View {
     @Binding var shortcut: ShortcutConfig
+    var onRecordingChanged: ((Bool) -> Void)? = nil
     @State private var isRecording = false
     @State private var eventMonitor: Any?
-    @State private var pendingModifiers: UInt?
-    @State private var pendingTimer: Timer?
+    @State private var heldModifiers: UInt = 0
+    @State private var usedKeyDuringHold = false
     @State private var validationMessage: String?
 
     var body: some View {
@@ -25,7 +26,7 @@ struct ShortcutRecorderView: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .overlay(
                     Capsule(style: .continuous)
-                        .strokeBorder(isRecording ? Color.black.opacity(0.55) : Color.clear, lineWidth: 1.5)
+                        .strokeBorder(isRecording ? Palette.ink.opacity(0.55) : Color.clear, lineWidth: 1.5)
                 )
 
                 Button("Reset") {
@@ -40,17 +41,20 @@ struct ShortcutRecorderView: View {
                 }
             }
 
-            Text(validationMessage ?? "Click, then press a modifier key alone or a modifier + key combination. Escape cancels.")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(validationMessage == nil ? Theme.secondaryInk : Color.red.opacity(0.78))
+            Text(validationMessage ?? "Click, then press and release a modifier key (⌥, ⌃, ⌘, ⇧), or hold a modifier with another key. Function keys can be used alone. Escape cancels.")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(validationMessage == nil ? Palette.secondary : Palette.error)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .onDisappear { stop() }
     }
 
     private func begin() {
         validationMessage = nil
-        pendingModifiers = nil
+        heldModifiers = 0
+        usedKeyDuringHold = false
         isRecording = true
+        onRecordingChanged?(true)
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
             self.handle(event: event)
             return nil
@@ -58,10 +62,13 @@ struct ShortcutRecorderView: View {
     }
 
     private func stop() {
+        let wasRecording = isRecording
         isRecording = false
-        pendingTimer?.invalidate()
-        pendingTimer = nil
-        pendingModifiers = nil
+        heldModifiers = 0
+        usedKeyDuringHold = false
+        if wasRecording {
+            onRecordingChanged?(false)
+        }
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
             self.eventMonitor = nil
@@ -77,37 +84,46 @@ struct ShortcutRecorderView: View {
     private func handle(event: NSEvent) {
         if event.type == .flagsChanged {
             let bits = bits(from: event.modifierFlags)
-            guard bits != 0 else {
-                pendingTimer?.invalidate()
-                pendingTimer = nil
-                pendingModifiers = nil
+            if bits != 0 {
+                // Hold the modifier(s); if no other key is pressed, releasing
+                // them records a modifier-only shortcut immediately.
+                heldModifiers = bits
+                usedKeyDuringHold = false
                 return
             }
-            pendingModifiers = bits
-            pendingTimer?.invalidate()
-            pendingTimer = Timer.scheduledTimer(withTimeInterval: 0.42, repeats: false) { _ in
-                DispatchQueue.main.async {
-                    guard self.isRecording, let bits = self.pendingModifiers else { return }
-                    self.commit(ShortcutConfig(modifiers: bits, keyCode: nil, displayName: ShortcutConfig.name(for: bits)))
-                }
+            if heldModifiers != 0 && !usedKeyDuringHold {
+                let modifiers = heldModifiers
+                heldModifiers = 0
+                commit(ShortcutConfig(
+                    modifiers: modifiers,
+                    keyCode: nil,
+                    displayName: ShortcutConfig.name(for: modifiers)
+                ))
+                return
             }
+            heldModifiers = 0
+            usedKeyDuringHold = false
             return
         }
 
         guard event.type == .keyDown else { return }
-        if event.keyCode == 53 { // Escape
+        let bits = bits(from: event.modifierFlags)
+        if event.keyCode == 53 && bits == 0 { // Escape alone cancels
             stop()
             return
         }
-        let bits = bits(from: event.modifierFlags)
-        guard bits != 0 else {
-            validationMessage = "Add a modifier key so typing is not captured."
+
+        let keyName = keyDisplayName(for: event)
+        if bits == 0 {
+            if let functionName = functionKeyName(for: event.keyCode) {
+                commit(ShortcutConfig(modifiers: 0, keyCode: event.keyCode, displayName: functionName))
+            } else {
+                validationMessage = "Hold a modifier (⌥, ⌃, ⌘, ⇧) with a key, or press a function key alone."
+            }
             return
         }
-        let keyName = keyDisplayName(for: event)
-        pendingTimer?.invalidate()
-        pendingTimer = nil
-        pendingModifiers = nil
+
+        usedKeyDuringHold = true
         let display = ShortcutConfig.name(for: bits) + " + " + keyName
         commit(ShortcutConfig(modifiers: bits, keyCode: event.keyCode, displayName: display))
     }
@@ -121,7 +137,20 @@ struct ShortcutRecorderView: View {
         return bits
     }
 
+    private func functionKeyName(for keyCode: UInt16) -> String? {
+        let names: [UInt16: String] = [
+            122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
+            98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
+            105: "F13", 107: "F14", 113: "F15", 106: "F16", 64: "F17", 79: "F18",
+            80: "F19", 90: "F20"
+        ]
+        return names[keyCode]
+    }
+
     private func keyDisplayName(for event: NSEvent) -> String {
+        if let functionName = functionKeyName(for: event.keyCode) {
+            return functionName
+        }
         switch event.keyCode {
         case 49: return "Space"
         case 36: return "Return"

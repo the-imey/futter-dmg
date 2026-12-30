@@ -178,25 +178,68 @@ enum FontRegistry {
         return postScriptName
     }
 
-    static func persianNSFont(size: CGFloat) -> NSFont {
+    static func persianNSFont(size: CGFloat, weight: PersianWeight = .medium) -> NSFont {
         registerIfNeeded()
-        if let name = postScriptName, let font = NSFont(name: name, size: size) {
-            return font
+        if let name = postScriptName {
+            if let font = variedFont(name: name, size: size, weight: weight) {
+                return font as NSFont
+            }
+            if let font = NSFont(name: name, size: size) {
+                return font
+            }
         }
-        let base = NSFont.systemFont(ofSize: size, weight: .semibold)
+        let base = NSFont.systemFont(ofSize: size, weight: weight == .medium ? .medium : .regular)
         if let rounded = base.fontDescriptor.withDesign(.rounded) {
             return NSFont(descriptor: rounded, size: size) ?? base
         }
         return base
     }
 
-    static func persianFont(size: CGFloat, weight: Font.Weight = .semibold) -> Font {
+    static func persianFont(size: CGFloat, weight: PersianWeight = .medium) -> Font {
         registerIfNeeded()
-        if let name = postScriptName {
-            return .custom(name, size: size).weight(weight)
+        if postScriptName != nil {
+            return Font(persianNSFont(size: size, weight: weight) as CTFont)
         }
-        return .system(size: size, weight: weight, design: .rounded)
+        return .system(size: size, weight: weight == .medium ? .medium : .regular)
     }
+
+    private static func fourCC(_ value: String) -> UInt32 {
+        value.utf8.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+    }
+
+    /// Yekan Bakh Variable defaults to a width/weight instance that SwiftUI's
+    /// `.custom` can expose as expanded or heavier than wanted. Build the font
+    /// from Core Text with normal width (100) and regular/medium weight (400/500).
+    private static func variedFont(name: String, size: CGFloat, weight: PersianWeight) -> CTFont? {
+        let base = CTFontCreateWithName(name as CFString, size, nil)
+        guard let axes = CTFontCopyVariationAxes(base) as? [[String: Any]], !axes.isEmpty else {
+            return base
+        }
+        var descriptor = CTFontDescriptorCreateWithNameAndSize(name as CFString, size)
+        let weightCode = fourCC("wght")
+        let widthCode = fourCC("wdth")
+        for axis in axes {
+            guard let identifier = axis[kCTFontVariationAxisIdentifierKey as String] as? NSNumber else { continue }
+            let code = identifier.uint32Value
+            guard code == weightCode || code == widthCode else { continue }
+            let minimum = (axis[kCTFontVariationAxisMinimumValueKey as String] as? NSNumber)?.doubleValue ?? 0
+            let maximum = (axis[kCTFontVariationAxisMaximumValueKey as String] as? NSNumber)?.doubleValue ?? 1000
+            let defaultValue = (axis[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber)?.doubleValue ?? 400
+            let value: Double
+            if code == weightCode {
+                value = min(max(Double(weight.rawValue), minimum), maximum)
+            } else {
+                value = (100 >= minimum && 100 <= maximum) ? 100 : defaultValue
+            }
+            descriptor = CTFontDescriptorCreateCopyWithVariation(descriptor, identifier as CFNumber, CGFloat(value))
+        }
+        return CTFontCreateWithFontDescriptor(descriptor, size, nil)
+    }
+}
+
+enum PersianWeight: CGFloat {
+    case regular = 400
+    case medium = 500
 }
 
 // MARK: - Permissions
@@ -205,16 +248,14 @@ enum PermissionKind: String, CaseIterable, Identifiable {
     case microphone
     case inputMonitoring
     case accessibility
-    case postEvents
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .microphone: return "Microphone"
-        case .inputMonitoring: return "Global shortcut"
-        case .accessibility: return "Focused text field"
-        case .postEvents: return "Paste into other apps"
+        case .inputMonitoring: return "Input Monitoring"
+        case .accessibility: return "Accessibility"
         }
     }
 
@@ -223,11 +264,9 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .microphone:
             return "Needed to capture your voice for on-device dictation."
         case .inputMonitoring:
-            return "Lets FUtter notice when you hold and release the shortcut in any app."
+            return "Required for FUtter to notice the hold-to-talk shortcut while another app is active. macOS may ask you to restart FUtter after you enable it."
         case .accessibility:
-            return "Used only to check whether the previously focused field can receive text."
-        case .postEvents:
-            return "Used to paste the finished transcript into the field you were typing in. Without it, the text is copied."
+            return "Required to paste the finished transcript into the focused field and to fall back to a standard key-event tap for the shortcut."
         }
     }
 
@@ -236,7 +275,6 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .microphone: return "mic.fill"
         case .inputMonitoring: return "keyboard"
         case .accessibility: return "text.cursor"
-        case .postEvents: return "doc.on.clipboard"
         }
     }
 
@@ -245,7 +283,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         switch self {
         case .microphone: suffix = "Privacy_Microphone"
         case .inputMonitoring: suffix = "Privacy_ListenEvent"
-        case .accessibility, .postEvents: suffix = "Privacy_Accessibility"
+        case .accessibility: suffix = "Privacy_Accessibility"
         }
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(suffix)")
     }
@@ -255,19 +293,17 @@ struct PermissionState: Equatable {
     var microphone = false
     var inputMonitoring = false
     var accessibility = false
-    var postEvents = false
 
     func isGranted(_ kind: PermissionKind) -> Bool {
         switch kind {
         case .microphone: return microphone
         case .inputMonitoring: return inputMonitoring
         case .accessibility: return accessibility
-        case .postEvents: return postEvents
         }
     }
 
     var allGranted: Bool {
-        microphone && inputMonitoring && accessibility && postEvents
+        microphone && inputMonitoring && accessibility
     }
 }
 

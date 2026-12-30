@@ -99,6 +99,14 @@ struct MainWindowView: View {
                 Text("Hold \(model.settings.shortcut.displayName)")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(Theme.secondaryInk)
+                if !model.hotkeyRunning {
+                    Text(model.permissions.inputMonitoring || model.permissions.accessibility
+                         ? "Restart FUtter for shortcut"
+                         : "Shortcut needs Input Monitoring")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Palette.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,17 +314,8 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.secondaryInk)
                         }
                         Spacer()
-                        Picker("Dictation language", selection: Binding(
-                            get: { model.settings.languageCode },
-                            set: { model.selectLanguage($0) }
-                        )) {
-                            ForEach(model.catalog?.sortedLanguages ?? []) { language in
-                                Text("\(language.name) — \(language.nativeName)").tag(language.code)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .frame(width: 250)
+                        LanguageMenu(model: model)
+                            .frame(width: 260)
                     }
 
                     Divider().opacity(0.35)
@@ -349,7 +348,8 @@ struct SettingsView: View {
                         shortcut: Binding(
                             get: { model.settings.shortcut },
                             set: { model.setShortcut($0) }
-                        )
+                        ),
+                        onRecordingChanged: { model.setShortcutCaptureActive($0) }
                     )
                     Text("Hold the shortcut to talk; release to finish. The default is ⌥ Option.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -387,9 +387,10 @@ struct SettingsView: View {
                             PermissionRow(model: model, kind: kind, compact: true)
                         }
                     }
-                    Text("FUtter never requests Screen Recording. macOS may ask you to restart after granting Input Monitoring.")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
+                    HotkeyStatusNotice(model: model)
+                    Text("FUtter never asks for Screen Recording. Only Microphone, Input Monitoring and Accessibility are needed.")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Palette.secondary)
                 }
 
                 SettingsSection(title: "Storage") {

@@ -45,6 +45,8 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published var capsuleHeight: CGFloat = 120
     @Published var finalText = ""
     @Published var permissions = PermissionState()
+    @Published var hotkeyRunning = false
+    @Published var hotkeyNeedsRestart = false
     @Published var copiedHistoryID: UUID?
     @Published var loginItemError: String?
 
@@ -67,6 +69,11 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private var engineToken = UUID()
     private var copiedHistoryWorkItem: DispatchWorkItem?
     private var lastLevelPublish: TimeInterval = 0
+    private var isCapturingShortcut = false
+
+    func setShortcutCaptureActive(_ active: Bool) {
+        isCapturingShortcut = active
+    }
 
     private var downloadContexts: [Int: DownloadContext] = [:]
     private var currentDownloadStage: DownloadStage?
@@ -117,7 +124,6 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         onboardingDone = defaults.bool(forKey: "onboardingDone")
         loadHistory()
         refreshInstalledState()
-        refreshPermissions()
 
         speech.onEvent = { [weak self] json in
             self?.consume(eventJSON: json)
@@ -132,9 +138,20 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         hotkey.update(shortcut: settings.shortcut)
         hotkey.onPress = { [weak self] in self?.hotkeyPressed() }
         hotkey.onRelease = { [weak self] in self?.hotkeyReleased() }
-        _ = hotkey.start()
+        refreshPermissions()
         updateCapsuleSize()
         prepareSpeechEngineIfNeeded()
+    }
+
+    private func refreshHotkeyState() {
+        let running = hotkey.start()
+        if hotkeyRunning != running {
+            hotkeyRunning = running
+        }
+        let needsRestart = (permissions.inputMonitoring || permissions.accessibility) && !running
+        if hotkeyNeedsRestart != needsRestart {
+            hotkeyNeedsRestart = needsRestart
+        }
     }
 
     private func ensureDirectories() {
@@ -206,9 +223,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         settings.shortcut = shortcut
         saveSettings()
         hotkey.update(shortcut: shortcut)
-        if permissions.inputMonitoring {
-            _ = hotkey.start()
-        }
+        refreshHotkeyState()
     }
 
     func setStartAtLogin(_ enabled: Bool) {
@@ -578,10 +593,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     // MARK: Hotkey and recording
 
     private func hotkeyPressed() {
-        guard !isRecording else { return }
-        if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Bundle.main.bundleIdentifier {
-            return
-        }
+        guard !isRecording, !isCapturingShortcut else { return }
         guard permissions.microphone else {
             showOverlayNotice("Microphone access is needed")
             requestPermission(.microphone)
@@ -664,7 +676,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
         copyToPasteboard(text)
         let shouldPaste = targetEditable
-            && (permissions.postEvents || permissions.accessibility)
+            && permissions.accessibility
             && targetApplication?.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier
         if shouldPaste {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
@@ -794,7 +806,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func overlayFontSize(_ size: CGFloat) -> NSFont {
         if settings.languageCode == "fa" || settings.languageCode == "ur" || settings.languageCode == "ar" {
-            return FontRegistry.persianNSFont(size: size)
+            return FontRegistry.persianNSFont(size: size, weight: .medium)
         }
         return roundedFont(size: size, weight: .semibold)
     }
@@ -882,13 +894,10 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         next.microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         next.inputMonitoring = CGPreflightListenEventAccess()
         next.accessibility = AXIsProcessTrusted()
-        next.postEvents = CGPreflightPostEventAccess()
         if next != permissions {
             permissions = next
         }
-        if next.inputMonitoring {
-            _ = hotkey.start()
-        }
+        refreshHotkeyState()
     }
 
     func requestPermission(_ kind: PermissionKind) {
@@ -901,22 +910,38 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
             if !CGPreflightListenEventAccess() {
                 _ = CGRequestListenEventAccess()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.refreshPermissions()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                 self?.refreshPermissions()
             }
         case .accessibility:
             let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
             let options = [key: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 self?.refreshPermissions()
             }
-        case .postEvents:
-            if !CGPreflightPostEventAccess() {
-                _ = CGRequestPostEventAccess()
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                 self?.refreshPermissions()
+            }
+        }
+    }
+
+    /// Relaunch the app after the user enables Input Monitoring or Accessibility,
+    /// since macOS can keep an older event-tap authorization until restart.
+    func restartApp() {
+        let url = Bundle.main.bundleURL
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
+            DispatchQueue.main.async {
+                if error == nil {
+                    NSApp.terminate(nil)
+                } else {
+                    self?.loginItemError = "Could not relaunch FUtter: \(error?.localizedDescription ?? "unknown error")"
+                }
             }
         }
     }
