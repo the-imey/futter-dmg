@@ -69,7 +69,7 @@ struct OverlayView: View {
             VStack(spacing: 3) {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 33, weight: .semibold))
-                    .foregroundStyle(Color.black.opacity(0.90))
+                    .foregroundStyle(Palette.sage)
                 Text("Copied")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.black.opacity(0.58))

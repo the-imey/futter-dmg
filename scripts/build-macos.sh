@@ -7,6 +7,8 @@ RUST_TARGET="${RUST_TARGET:-aarch64-apple-darwin}"
 DIST="$ROOT/dist"
 APP="$DIST/FUtter.app"
 CONTENTS="$APP/Contents"
+ZIP="$DIST/FUtter-$VERSION-arm64.zip"
+DMG="$DIST/FUtter-$VERSION-arm64.dmg"
 
 echo "Building FUtter core for $RUST_TARGET"
 cargo build --release --manifest-path "$ROOT/core/Cargo.toml" --target "$RUST_TARGET"
@@ -21,6 +23,7 @@ rm -rf "$APP"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 
 cp "$BIN_DIR/FUtter" "$CONTENTS/MacOS/FUtter"
+chmod 755 "$CONTENTS/MacOS/FUtter"
 cp "$ROOT/macos/Info.plist" "$CONTENTS/Info.plist"
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
@@ -48,14 +51,69 @@ if [ -f "$ICON_SOURCE" ]; then
     iconutil -c icns "$ICONSET" -o "$CONTENTS/Resources/AppIcon.icns"
 fi
 
-echo "Ad-hoc signing (not Developer ID signed and not notarised)"
-codesign --force --deep --sign - "$APP"
-codesign --verify --deep --strict "$APP" || true
+echo "Checking executable architecture"
+lipo -archs "$CONTENTS/MacOS/FUtter"
+if ! lipo -archs "$CONTENTS/MacOS/FUtter" | grep -q "arm64"; then
+    echo "The built executable is not arm64" >&2
+    exit 1
+fi
+otool -L "$CONTENTS/MacOS/FUtter"
 
-mkdir -p "$DIST"
-rm -f "$DIST/FUtter-$VERSION-arm64.zip" "$DIST/FUtter-$VERSION-arm64.dmg"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$DIST/FUtter-$VERSION-arm64.zip"
-hdiutil create -volname "FUtter" -srcfolder "$APP" -ov -format UDZO "$DIST/FUtter-$VERSION-arm64.dmg" >/dev/null
+echo "Ad-hoc signing (not Developer ID signed and not notarised)"
+xattr -cr "$APP"
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -dv --verbose=4 "$APP" 2>&1 | sed -n '1,20p'
+# Gatekeeper assessment is expected to reject ad-hoc builds; print it for diagnostics only.
+spctl --assess --type execute --verbose=4 "$APP" 2>&1 || true
+xattr -cr "$APP"
+
+HELPER_NAME="Install FUtter.command"
+HELPER_CONTENT='#!/bin/bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DEST_DIR="/Applications"
+if [ ! -w "$DEST_DIR" ]; then
+    DEST_DIR="$HOME/Applications"
+    mkdir -p "$DEST_DIR"
+fi
+DEST="$DEST_DIR/FUtter.app"
+pkill -x FUtter 2>/dev/null || true
+rm -rf "$DEST"
+cp -R "$HERE/FUtter.app" "$DEST"
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
+xattr -cr "$DEST" 2>/dev/null || true
+open "$DEST"
+'
+READ_ME='FUtter for macOS (Apple Silicon)
+
+Option A (recommended): open Install FUtter.command, then confirm in Terminal.
+It copies FUtter.app to Applications, clears the download quarantine and opens the app.
+
+Option B: drag FUtter.app to Applications. If macOS says the app is damaged or
+cannot be verified, run this once in Terminal:
+
+    xattr -dr com.apple.quarantine /Applications/FUtter.app
+
+FUtter is ad-hoc signed, not notarised. After the first launch, grant Microphone,
+Input Monitoring, Accessibility and Paste access in the onboarding Access step.
+'
+
+rm -rf "$DIST/dmg-root" "$DIST/zip-root"
+mkdir -p "$DIST/dmg-root" "$DIST/zip-root"
+cp -R "$APP" "$DIST/dmg-root/FUtter.app"
+cp -R "$APP" "$DIST/zip-root/FUtter.app"
+ln -s /Applications "$DIST/dmg-root/Applications"
+printf '%s' "$HELPER_CONTENT" > "$DIST/dmg-root/$HELPER_NAME"
+printf '%s' "$HELPER_CONTENT" > "$DIST/zip-root/$HELPER_NAME"
+chmod 755 "$DIST/dmg-root/$HELPER_NAME" "$DIST/zip-root/$HELPER_NAME"
+printf '%s' "$READ_ME" > "$DIST/dmg-root/Read Me.txt"
+printf '%s' "$READ_ME" > "$DIST/zip-root/Read Me.txt"
+
+rm -f "$ZIP" "$DMG"
+ditto -c -k --sequesterRsrc "$DIST/zip-root" "$ZIP"
+hdiutil create -volname "FUtter" -srcfolder "$DIST/dmg-root" -ov -format UDZO "$DMG" >/dev/null
 
 echo "Built:"
-ls -lh "$DIST/FUtter-$VERSION-arm64.zip" "$DIST/FUtter-$VERSION-arm64.dmg"
+ls -lh "$ZIP" "$DMG"
+shasum -a 256 "$ZIP" "$DMG"

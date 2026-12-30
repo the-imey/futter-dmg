@@ -32,25 +32,28 @@ pub fn hex(bytes: &[u8]) -> String {
     out
 }
 
-/// Checks the downloaded gzip archive against the catalog SHA-256 and decompresses
-/// it atomically into `output_path`. An existing output is replaced only after the
-/// whole decompressed file has been written successfully.
+/// Checks the downloaded gzip archive against the catalog SHA-256 when one is
+/// supplied, then decompresses it atomically into `output_path`. An empty hash
+/// skips the compressed-file hash (used for GitHub raw mirrors whose gzip bytes
+/// differ from the Hugging Face copy) while gzip CRC validation still runs.
 pub fn prepare_asset(
     archive_path: &Path,
     output_path: &Path,
     expected_sha256: &str,
 ) -> Result<u64, String> {
-    if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("invalid expected SHA-256".into());
-    }
+    if !expected_sha256.is_empty() {
+        if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid expected SHA-256".into());
+        }
 
-    let actual = sha256_file(archive_path)?;
-    if !actual.eq_ignore_ascii_case(expected_sha256) {
-        return Err(format!(
-            "download checksum mismatch: expected {}, got {}",
-            expected_sha256.to_ascii_lowercase(),
-            actual
-        ));
+        let actual = sha256_file(archive_path)?;
+        if !actual.eq_ignore_ascii_case(expected_sha256) {
+            return Err(format!(
+                "download checksum mismatch: expected {}, got {}",
+                expected_sha256.to_ascii_lowercase(),
+                actual
+            ));
+        }
     }
 
     let parent = output_path
@@ -141,6 +144,17 @@ mod tests {
 
         let bad = "0".repeat(64);
         assert!(prepare_asset(&archive, &output, &bad).is_err());
+
+        // GitHub raw mirrors carry a different gzip header, so callers may skip
+        // the compressed-file hash; the gzip CRC and decompression still validate.
+        let output_no_hash = dir.join("nested").join("model-no-hash.tzf");
+        let written = prepare_asset(&archive, &output_no_hash, "").unwrap();
+        assert_eq!(written as usize, payload.len());
+        assert_eq!(fs::read(&output_no_hash).unwrap(), payload.to_vec());
+
+        let corrupt = dir.join("corrupt.tzf.gz");
+        fs::write(&corrupt, b"not a gzip stream").unwrap();
+        assert!(prepare_asset(&corrupt, &dir.join("corrupt.tzf"), "").is_err());
         let _ = fs::remove_dir_all(dir);
     }
 }

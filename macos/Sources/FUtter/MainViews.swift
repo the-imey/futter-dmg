@@ -30,33 +30,30 @@ struct MainWindowView: View {
         ZStack {
             WindowBackdrop()
 
-            HStack(spacing: 0) {
+            HStack(spacing: 16) {
                 sidebar
-                Rectangle()
-                    .fill(Color.black.opacity(0.07))
-                    .frame(width: 1)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .panelSurface(cornerRadius: 24)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 46)
+            .padding(.bottom, 18)
         }
-        .frame(minWidth: 900, minHeight: 620)
+        .frame(minWidth: 920, minHeight: 640)
     }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                BrandMark(size: 38)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("FUtter")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.ink)
-                    Text("Offline dictation")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Wordmark(size: 25)
+                Text("Offline dictation")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
             }
-            .padding(.top, 48)
-            .padding(.horizontal, 22)
+            .padding(.top, 22)
+            .padding(.horizontal, 20)
 
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(MainTab.allCases) { item in
@@ -71,12 +68,12 @@ struct MainWindowView: View {
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                             Spacer()
                         }
-                        .foregroundStyle(tab == item ? Color.white : Color.black.opacity(0.68))
+                        .foregroundStyle(tab == item ? Color.white : Palette.secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(tab == item ? Color.black.opacity(0.90) : Color.clear)
+                                .fill(tab == item ? Palette.ink : Color.clear)
                         )
                     }
                     .buttonStyle(.plain)
@@ -105,24 +102,18 @@ struct MainWindowView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.white.opacity(0.50))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.07), lineWidth: 1)
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 22)
+            .panelSurface(cornerRadius: 16)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 16)
         }
-        .frame(width: 228)
+        .frame(width: 246)
+        .glassPanel(cornerRadius: 24)
     }
 
     private var statusColor: Color {
-        if model.selectedLanguageReady { return Color.black.opacity(0.85) }
-        if model.activeDownloadPack != nil { return Color.black.opacity(0.42) }
-        return Color.black.opacity(0.18)
+        if model.selectedLanguageReady { return Palette.sage }
+        if model.activeDownloadPack != nil { return Palette.amber }
+        return Color.black.opacity(0.20)
     }
 
     private var statusTitle: String {
@@ -204,8 +195,8 @@ struct HistoryView: View {
                 }
             }
         }
-        .padding(.horizontal, 34)
-        .padding(.top, 40)
+        .padding(.horizontal, 30)
+        .padding(.top, 26)
         .alert("Clear all transcripts?", isPresented: $confirmClear) {
             Button("Cancel", role: .cancel) {}
             Button("Clear", role: .destructive) { model.clearHistory() }
@@ -420,25 +411,25 @@ struct SettingsView: View {
                 }
 
                 SettingsSection(title: "About") {
-                    HStack(spacing: 12) {
-                        BrandMark(size: 36)
+                    HStack(alignment: .top, spacing: 12) {
+                        Wordmark(size: 21)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("FUtter 0.1.0")
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Theme.ink)
+                            Text("Version 0.1.0")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
                             Text("Offline dictation powered by tinyasr. Audio and history stay on this device.")
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
-                                .foregroundStyle(Theme.secondaryInk)
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(Palette.secondary)
                         }
                         Spacer()
                         Link("tinyasr", destination: URL(string: "https://github.com/dkaraush/tinyasr")!)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .semibold))
                     }
                 }
             }
-            .padding(.horizontal, 34)
-            .padding(.top, 40)
-            .padding(.bottom, 30)
+            .padding(.horizontal, 30)
+            .padding(.top, 26)
+            .padding(.bottom, 26)
         }
         .onAppear { model.refreshPermissions() }
     }

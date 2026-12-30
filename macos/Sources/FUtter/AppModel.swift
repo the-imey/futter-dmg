@@ -251,10 +251,17 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         case pack(String)
     }
 
+    private struct DownloadSource {
+        let url: URL
+        let sha256: String
+        let name: String
+    }
+
     private struct DownloadContext {
         let stage: DownloadStage
-        let urls: [URL]
+        let sourceCount: Int
         let hostIndex: Int
+        let sha256: String
     }
 
     private func refreshInstalledState() {
@@ -279,12 +286,19 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return modelsDirectory.appendingPathComponent(output)
     }
 
-    private func sourceURLs(file: String) -> [URL] {
+    private func sourceCandidates(file: String, sha256: String) -> [DownloadSource] {
         guard let catalog else { return [] }
-        return [
-            URL(string: catalog.githubBase + file),
-            URL(string: catalog.huggingfaceBase + file)
-        ].compactMap { $0 }
+        var sources: [DownloadSource] = []
+        // GitHub raw stores the original gzip bytes, which differ from the
+        // Hugging Face copy used for catalog hashes. Let gzip CRC and tinyasr
+        // load validation cover it instead of rejecting it with the HF hash.
+        if let github = URL(string: catalog.githubBase + file) {
+            sources.append(DownloadSource(url: github, sha256: "", name: "GitHub"))
+        }
+        if let huggingFace = URL(string: catalog.huggingfaceBase + file) {
+            sources.append(DownloadSource(url: huggingFace, sha256: sha256, name: "Hugging Face"))
+        }
+        return sources
     }
 
     func downloadSelectedLanguage() {
@@ -346,14 +360,19 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
             advanceStage(from: stage, packID: packID)
             return
         }
-        let urls = sourceURLs(file: info.file)
-        guard currentHostIndex < urls.count else {
+        let sources = sourceCandidates(file: info.file, sha256: info.sha256)
+        guard currentHostIndex < sources.count else {
             retryOtherHostOrFail(packID: packID, stage: stage)
             return
         }
-        let url = urls[currentHostIndex]
-        let task = urlSession.downloadTask(with: url)
-        downloadContexts[task.taskIdentifier] = DownloadContext(stage: stage, urls: urls, hostIndex: currentHostIndex)
+        let source = sources[currentHostIndex]
+        let task = urlSession.downloadTask(with: source.url)
+        downloadContexts[task.taskIdentifier] = DownloadContext(
+            stage: stage,
+            sourceCount: sources.count,
+            hostIndex: currentHostIndex,
+            sha256: source.sha256
+        )
         switch stage {
         case .asset(let id):
             downloadProgress[packID] = id == "vad" ? 0.01 : 0.04
@@ -467,7 +486,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
         downloadProgress[packID] = 0.96
         let outputPath = info.output.path
-        let expected = info.sha256
+        let expected = context.sha256
         let archivePath = archive.path
         DispatchQueue.global(qos: .userInitiated).async {
             let result: Result<Void, FutterError> = archivePath.withCString { archiveC in
@@ -510,11 +529,12 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
         resumeAttempted = false
 
-        if context.hostIndex + 1 < context.urls.count {
+        if context.hostIndex + 1 < context.sourceCount {
             currentHostIndex = context.hostIndex + 1
             startTaskForCurrentStage(packID: packID)
         } else {
-            failDownload("Download failed: \(error.localizedDescription)")
+            let source = context.hostIndex == 0 ? "GitHub" : "Hugging Face"
+            failDownload("Download from \(source) failed: \(error.localizedDescription)")
         }
     }
 

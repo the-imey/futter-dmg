@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        NSApp.appearance = NSAppearance(named: .aqua)
 
         let overlay = OverlayController(model: model)
         overlayController = overlay
@@ -119,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.backgroundColor = .clear
         window.hasShadow = true
         window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.titlebarSeparatorStyle = .none
         window.delegate = self
         if let tie = window.standardWindowButton(.zoomButton) {
             tie.isHidden = false
@@ -132,14 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 700),
+            contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         configureGlassWindow(window)
         window.title = "FUtter"
-        window.minSize = NSSize(width: 900, height: 620)
+        window.minSize = NSSize(width: 920, height: 640)
         window.setFrameAutosaveName("FUtterMainWindow")
         let hosting = NSHostingView(rootView: MainWindowView(model: model))
         window.contentView = hosting
@@ -156,14 +159,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 920, height: 720),
+            contentRect: NSRect(x: 0, y: 0, width: 860, height: 720),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         configureGlassWindow(window)
         window.title = "Welcome to FUtter"
-        window.minSize = NSSize(width: 820, height: 640)
+        window.minSize = NSSize(width: 840, height: 680)
         let hosting = NSHostingView(rootView: OnboardingView(model: model))
         window.contentView = hosting
         window.center()

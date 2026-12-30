@@ -25,7 +25,7 @@ jobs:
 
   macos:
     name: macOS arm64 build
-    runs-on: macos-15-intel
+    runs-on: macos-26
     env:
       FUTTER_VERSION: 0.1.0
       RUST_TARGET: aarch64-apple-darwin
@@ -71,8 +71,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish native test build
-    needs: [macos, windows]
+    name: Publish macOS test build
+    needs: [macos]
     if: github.repository == 'the-imey/futter-dmg' && github.event_name == 'push' && github.ref == 'refs/heads/native-desktop'
     runs-on: ubuntu-latest
     permissions:
@@ -80,20 +80,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: FUtter-macOS-arm64
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: native-test-build
-          name: FUtter native desktop test build
+          tag_name: mac-test-build
+          target_commitish: ${{ github.sha }}
+          name: FUtter macOS test build
           prerelease: true
           body: |
-            Native desktop FUtter test builds.
+            FUtter for macOS arm64 (Apple Silicon).
 
-            - macOS arm64 (Apple Silicon): ad-hoc signed, not notarised. If Gatekeeper blocks the first launch, run `xattr -dr com.apple.quarantine /Applications/FUtter.app`.
-            - Windows 11 x64: unpackaged WinUI 3 app; unzip and run `FUtter.exe`.
+            The app is ad-hoc signed and not notarised. Open the DMG, then run `Install FUtter.command` (recommended) or drag the app to Applications. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 
             The model files are downloaded from the official tinyasr repository after you press Download in the app.
           files: |
-            artifacts/FUtter-macOS-arm64/FUtter-0.1.0-arm64.dmg
-            artifacts/FUtter-macOS-arm64/FUtter-0.1.0-arm64.zip
-            artifacts/FUtter-Windows-x64/FUtter-0.1.0-win-x64.zip
+            artifacts/FUtter-0.1.0-arm64.dmg
+            artifacts/FUtter-0.1.0-arm64.zip

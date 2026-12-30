@@ -12,30 +12,39 @@ struct OnboardingView: View {
         ZStack {
             WindowBackdrop()
 
-            VStack(spacing: 0) {
-                header
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        stepIndicator
-                        switch step {
-                        case 0:
-                            LanguageStep(model: model)
-                        case 1:
-                            ShortcutStep(model: model)
-                        default:
-                            PermissionsStep(model: model)
+            GlassPanel(padding: 28, cornerRadius: 28) {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    stepIndicator
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            switch step {
+                            case 0:
+                                LanguageStep(model: model)
+                            case 1:
+                                ShortcutStep(model: model)
+                            default:
+                                PermissionsStep(model: model)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 4)
                     }
-                    .padding(.horizontal, 42)
-                    .padding(.top, 18)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: 860, alignment: .leading)
+                    .frame(maxHeight: 430)
+
+                    if model.activeDownloadPack != nil || model.downloadError != nil {
+                        DownloadStatusCard(model: model)
+                    }
+
+                    footer
                 }
-                persistentDownloadArea
-                footer
             }
+            .frame(width: 760)
+            .frame(maxHeight: 640)
+            .padding(22)
         }
-        .frame(minWidth: 820, minHeight: 640)
+        .frame(minWidth: 820, minHeight: 660)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             model.refreshPermissions()
         }
@@ -43,29 +52,23 @@ struct OnboardingView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            BrandMark(size: 34)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("FUtter")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.ink)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Wordmark(size: 25)
                 Text("Offline dictation")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
             }
             Spacer()
             Button(step == 2 ? "Skip for now" : "Skip this step") {
                 if step < 2 {
-                    withAnimation(.easeInOut(duration: 0.2)) { step += 1 }
+                    advance(to: step + 1)
                 } else {
                     model.completeOnboarding()
                 }
             }
             .buttonStyle(PlainIconButtonStyle())
         }
-        .padding(.horizontal, 34)
-        .padding(.top, 34)
-        .padding(.bottom, 10)
     }
 
     private var stepIndicator: some View {
@@ -73,51 +76,43 @@ struct OnboardingView: View {
             ForEach(0..<stepTitles.count, id: \.self) { index in
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(index == step ? Color.black.opacity(0.9) : Color.black.opacity(0.16))
-                        .frame(width: 7, height: 7)
+                        .fill(index == step ? Palette.ink : Color.black.opacity(0.16))
+                        .frame(width: 6, height: 6)
                     Text(stepTitles[index])
-                        .font(.system(size: 12, weight: index == step ? .semibold : .medium, design: .rounded))
-                        .foregroundStyle(index == step ? Theme.ink : Theme.secondaryInk)
+                        .font(.system(size: 12, weight: index == step ? .semibold : .regular))
+                        .foregroundStyle(index == step ? Palette.ink : Palette.secondary)
                 }
                 if index < stepTitles.count - 1 {
                     Capsule()
                         .fill(Color.black.opacity(0.10))
-                        .frame(width: 28, height: 1)
+                        .frame(width: 26, height: 1)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private var persistentDownloadArea: some View {
-        if model.activeDownloadPack != nil || model.downloadError != nil {
-            DownloadStatusCard(model: model)
-                .padding(.horizontal, 34)
-                .padding(.bottom, 8)
         }
     }
 
     private var footer: some View {
         HStack(spacing: 12) {
             if step > 0 {
-                Button("Back") {
-                    withAnimation(.easeInOut(duration: 0.2)) { step -= 1 }
-                }
-                .buttonStyle(SecondaryButtonStyle())
+                Button("Back") { advance(to: step - 1) }
+                    .buttonStyle(SecondaryButtonStyle())
             }
             Spacer()
             Button(step == 2 ? (model.permissions.allGranted ? "Finish setup" : "Finish anyway") : "Continue") {
                 if step < 2 {
-                    withAnimation(.easeInOut(duration: 0.2)) { step += 1 }
+                    advance(to: step + 1)
                 } else {
                     model.completeOnboarding()
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
         }
-        .padding(.horizontal, 34)
-        .padding(.bottom, 28)
-        .padding(.top, 8)
+    }
+
+    private func advance(to next: Int) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            step = max(0, min(2, next))
+        }
     }
 }
 
@@ -126,92 +121,79 @@ struct OnboardingView: View {
 private struct LanguageStep: View {
     @ObservedObject var model: AppModel
 
-    private var primaries: [CatalogLanguage] {
-        model.catalog?.primaryLanguages ?? []
-    }
-
-    private var selected: CatalogLanguage? {
-        model.selectedLanguage
-    }
-
-    private var pack: ModelPack? {
-        model.selectedPack
+    private var languages: [CatalogLanguage] {
+        model.catalog?.sortedLanguages ?? []
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Choose your dictation language")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.ink)
-                Text("FUtter downloads one compact model for the language you choose. You can add another language later in Settings.")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                Text("Pick any language from the official tinyasr models. The download starts only after you press Download, and one pack can cover several languages.")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 14) {
-                ForEach(primaries) { language in
-                    PrimaryLanguageCard(
-                        language: language,
-                        selected: selected?.code == language.code
-                    ) {
-                        model.selectLanguage(language.code)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("DICTATION LANGUAGE")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.4)
+                    .foregroundStyle(Palette.secondary)
+
+                Picker(
+                    "Dictation language",
+                    selection: Binding(
+                        get: { model.settings.languageCode },
+                        set: { model.selectLanguage($0) }
+                    )
+                ) {
+                    ForEach(languages) { language in
+                        Text("\(language.name) — \(language.nativeName)").tag(language.code)
                     }
                 }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: 380, alignment: .leading)
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panelSurface(cornerRadius: 18)
 
-            Menu {
-                ForEach(model.catalog?.sortedLanguages ?? []) { language in
-                    Button("\(language.name) — \(language.nativeName)") {
-                        model.selectLanguage(language.code)
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "globe")
-                    Text(selected.map { "\($0.name) · \($0.nativeName)" } ?? "More languages")
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .foregroundStyle(Theme.ink)
-
-            if let selected, let pack {
-                GlassPanel(padding: 20, cornerRadius: 22) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .top, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(selected.nativeName)  ·  \(selected.name)")
-                                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Theme.ink)
-                                Text("Model pack: \(packDisplayName(pack, catalog: model.catalog))")
-                                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                                    .foregroundStyle(Theme.secondaryInk)
-                                    .lineLimit(2)
-                                Text("\(pack.size.fileSizeString) download · works offline afterwards")
-                                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                                    .foregroundStyle(Theme.secondaryInk)
-                            }
-                            Spacer()
-                            downloadControl(pack: pack)
+            if let selected = model.selectedLanguage, let pack = model.selectedPack {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(selected.nativeName)  ·  \(selected.name)")
+                                .font(selected.code == "fa" ? FontRegistry.persianFont(size: 20, weight: .semibold) : .system(size: 20, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("Model pack: \(packDisplayName(pack, catalog: model.catalog))")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(Palette.secondary)
+                                .lineLimit(2)
+                            Text("\(pack.size.fileSizeString) download · works offline afterwards")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(Palette.secondary)
                         }
+                        Spacer()
+                        downloadControl(pack: pack)
+                    }
 
-                        if model.engineError != nil, model.selectedPackInstalled {
-                            Text(model.engineError ?? "")
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
-                                .foregroundStyle(Color.red.opacity(0.78))
-                        }
+                    if model.engineError != nil, model.selectedPackInstalled {
+                        Text(model.engineError ?? "")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(Palette.error)
                     }
                 }
+                .padding(18)
+                .panelSurface(cornerRadius: 20)
             }
 
-            Text("Persian and English are the recommended choices. The dropdown lists every language in the official tinyasr models. Download starts only after you press Download.")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.tertiaryInk)
+            Text("Persian and English appear first in the list. Every model is loaded from the official tinyasr repository and stays offline after download.")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -227,14 +209,14 @@ private struct LanguageStep: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Preparing")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Palette.secondary)
                 }
             }
         } else if model.activeDownloadPack == pack.id {
             VStack(alignment: .trailing, spacing: 6) {
                 Text("\(Int((model.downloadProgress[pack.id] ?? 0) * 100))%")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .monospacedDigit()
                 ProgressBar(value: model.downloadProgress[pack.id] ?? 0)
                     .frame(width: 130)
@@ -250,88 +232,51 @@ private struct LanguageStep: View {
     }
 }
 
-private struct PrimaryLanguageCard: View {
-    let language: CatalogLanguage
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(language.nativeName)
-                        .font(language.code == "fa" ? FontRegistry.persianFont(size: 24) : .system(size: 24, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.ink)
-                    Text(language.name)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
-                }
-                Spacer()
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(selected ? Color.black.opacity(0.90) : Color.black.opacity(0.20))
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color.white.opacity(selected ? 0.86 : 0.58))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(selected ? Color.black.opacity(0.42) : Color.black.opacity(0.08), lineWidth: selected ? 1.5 : 1)
-            )
-            .shadow(color: selected ? Color.black.opacity(0.08) : Color.clear, radius: 12, x: 0, y: 5)
-        }
-        .buttonStyle(.plain)
-        .animation(.spring(response: 0.30, dampingFraction: 0.82), value: selected)
-    }
-}
-
 // MARK: - Step 2: shortcut
 
 private struct ShortcutStep: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Pick your push-to-talk shortcut")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.ink)
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
                 Text("Hold the shortcut, speak, then release. Release finalises the text, copies it, and pastes it into the field that was focused before.")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            GlassPanel(padding: 22, cornerRadius: 22) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Shortcut")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
-                    ShortcutRecorderView(
-                        shortcut: Binding(
-                            get: { model.settings.shortcut },
-                            set: { model.setShortcut($0) }
-                        )
+            VStack(alignment: .leading, spacing: 14) {
+                Text("SHORTCUT")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.4)
+                    .foregroundStyle(Palette.secondary)
+                ShortcutRecorderView(
+                    shortcut: Binding(
+                        get: { model.settings.shortcut },
+                        set: { model.setShortcut($0) }
                     )
-                    Divider().opacity(0.35)
-                    HStack(spacing: 8) {
-                        Image(systemName: "hand.tap")
-                        Text("Default: hold ⌥ Option. A modifier-only shortcut works anywhere without a second key.")
-                    }
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                )
+                Divider().opacity(0.4)
+                HStack(spacing: 8) {
+                    Image(systemName: "hand.tap")
+                    Text("Default: hold ⌥ Option. A modifier-only shortcut works anywhere without a second key.")
                 }
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Palette.secondary)
             }
+            .padding(18)
+            .panelSurface(cornerRadius: 20)
 
             HStack(spacing: 10) {
                 Image(systemName: "lock.shield")
-                    .foregroundStyle(Theme.secondaryInk)
+                    .foregroundStyle(Palette.secondary)
                 Text("The shortcut is handled locally by FUtter. The next step shows the system permission it needs.")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
             }
         }
     }
@@ -343,14 +288,14 @@ private struct PermissionsStep: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Give FUtter the system access it needs")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.ink)
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
                 Text("These permissions are used only for dictation on this Mac. FUtter does not record your screen or send audio anywhere.")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -362,12 +307,12 @@ private struct PermissionsStep: View {
 
             HStack(spacing: 10) {
                 Image(systemName: model.permissions.allGranted ? "checkmark.seal.fill" : "exclamationmark.triangle")
-                    .foregroundStyle(model.permissions.allGranted ? Color.black.opacity(0.85) : Color.black.opacity(0.55))
+                    .foregroundStyle(model.permissions.allGranted ? Palette.sage : Palette.amber)
                 Text(model.permissions.allGranted
                      ? "All permissions are granted. FUtter is ready to dictate."
                      : "Some permissions are still missing. You can grant them now or finish and enable them later in Settings.")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.secondaryInk)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Palette.secondary)
             }
         }
     }
@@ -384,25 +329,21 @@ struct PermissionRow: View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: kind.symbol)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.black.opacity(0.82))
+                .foregroundStyle(Palette.ink)
                 .frame(width: 38, height: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.70))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.07), lineWidth: 1)
+                        .fill(Palette.controlFill)
                 )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(kind.title)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.ink)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
                 if !compact {
                     Text(kind.detail)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(Palette.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -421,14 +362,7 @@ struct PermissionRow: View {
             }
         }
         .padding(compact ? 12 : 15)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white.opacity(0.54))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.07), lineWidth: 1)
-        )
+        .panelSurface(cornerRadius: 18)
     }
 }
 
@@ -444,37 +378,30 @@ struct DownloadStatusCard: View {
                     HStack(spacing: 10) {
                         Image(systemName: "arrow.down.circle.fill")
                         Text("Downloading \(packDisplayName(pack, catalog: model.catalog))")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Text("\(Int((model.downloadProgress[packID] ?? 0) * 100))%")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold))
                             .monospacedDigit()
                     }
                     ProgressBar(value: model.downloadProgress[packID] ?? 0)
                     Text("Keep FUtter open or in the menu bar. You can continue setup while the model downloads.")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(Theme.secondaryInk)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Palette.secondary)
                 }
                 .padding(15)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.white.opacity(0.72))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.09), lineWidth: 1)
-                )
+                .panelSurface(cornerRadius: 18)
             } else if let error = model.downloadError {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.red.opacity(0.72))
+                        .foregroundStyle(Palette.error)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Model download failed")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .font(.system(size: 13, weight: .semibold))
                         Text(error)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .lineLimit(2)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(Palette.secondary)
+                            .lineLimit(3)
                     }
                     Spacer()
                     if model.downloadErrorPack != nil {
@@ -485,14 +412,7 @@ struct DownloadStatusCard: View {
                         .buttonStyle(PlainIconButtonStyle())
                 }
                 .padding(15)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.white.opacity(0.72))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.red.opacity(0.18), lineWidth: 1)
-                )
+                .panelSurface(cornerRadius: 18)
             }
         }
     }
