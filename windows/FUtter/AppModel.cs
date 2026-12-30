@@ -134,9 +134,9 @@ public sealed class AppModel
         _hook.Pressed += () =>
         {
             var target = NativeMethods.GetForegroundWindow();
-            PostToUi(() => HotkeyPressed(target));
+            _dispatcher.TryEnqueue(() => HotkeyPressed(target));
         };
-        _hook.Released += () => PostToUi(HotkeyReleased);
+        _hook.Released += () => _dispatcher.TryEnqueue(HotkeyReleased);
         _hook.SetShortcut(Shortcut);
         _hook.Install();
         RefreshPermissions();

@@ -58,11 +58,13 @@ final class SpeechEngine {
 
             if let created {
                 self.handle = created
-                DispatchQueue.main.async { completion(.success(())) }
+                let outcome: Result<Void, String> = .success(())
+                DispatchQueue.main.async { completion(outcome) }
             } else {
                 let message = String(cString: errorBuffer)
                 let fallback = futter_last_error().map { String(cString: $0) } ?? "Could not load the speech model."
-                DispatchQueue.main.async { completion(.failure(message.isEmpty ? fallback : message)) }
+                let outcome: Result<Void, String> = .failure(message.isEmpty ? fallback : message)
+                DispatchQueue.main.async { completion(outcome) }
             }
         }
     }
@@ -327,11 +329,7 @@ final class HotkeyMonitor {
             guard let self else { return }
             if down { self.onPress?() } else { self.onRelease?() }
         }
-        if Thread.isMainThread {
-            action()
-        } else {
-            DispatchQueue.main.async(execute: action)
-        }
+        DispatchQueue.main.async(execute: action)
     }
 
     deinit {

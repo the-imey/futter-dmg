@@ -230,27 +230,30 @@ struct WaveformBars: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !active)) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
             HStack(alignment: .center, spacing: size * 0.105) {
                 ForEach(0..<5, id: \.self) { index in
-                    let base = bases[index]
-                    let modulation: CGFloat
-                    if active {
-                        let wobble = 0.68 + 0.32 * CGFloat(abs(sin(time * 7.5 + Double(index) * 1.37)))
-                        modulation = base * (0.62 + 0.52 * CGFloat(min(1, max(0, level))) * wobble)
-                    } else {
-                        modulation = base
-                    }
                     Capsule(style: .continuous)
                         .fill(Color.black.opacity(0.92))
                         .frame(
                             width: max(3.5, size * 0.108),
-                            height: max(size * 0.16, size * min(1, modulation))
+                            height: barHeight(index: index, time: timeline.date.timeIntervalSinceReferenceDate)
                         )
                 }
             }
             .frame(width: max(size, size * 1.16), height: size)
         }
+    }
+
+    private func barHeight(index: Int, time: TimeInterval) -> CGFloat {
+        let base = bases[index]
+        let modulation: CGFloat
+        if active {
+            let wobble = 0.68 + 0.32 * CGFloat(abs(sin(time * 7.5 + Double(index) * 1.37)))
+            modulation = base * (0.62 + 0.52 * CGFloat(min(1, max(0, level))) * wobble)
+        } else {
+            modulation = base
+        }
+        return max(size * 0.16, size * min(1, modulation))
     }
 }
 

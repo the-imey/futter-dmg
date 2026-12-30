@@ -3,6 +3,7 @@ import ApplicationServices
 import AVFoundation
 import CFUtterCore
 import Combine
+import CoreGraphics
 import Foundation
 import QuartzCore
 import ServiceManagement
