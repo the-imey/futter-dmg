@@ -470,14 +470,14 @@ final class AppModel: NSObject, ObservableObject {
         let expected = info.sha256
         let archivePath = archive.path
         DispatchQueue.global(qos: .userInitiated).async {
-            let result: Result<Void, String> = archivePath.withCString { archiveC in
+            let result: Result<Void, FutterError> = archivePath.withCString { archiveC in
                 outputPath.withCString { outputC in
                     expected.withCString { shaC in
                         if futter_prepare_asset(archiveC, outputC, shaC) == 0 {
                             return .success(())
                         }
                         let message = futter_last_error().map { String(cString: $0) } ?? "The downloaded model could not be verified."
-                        return .failure(message)
+                        return .failure(FutterError(message))
                     }
                 }
             }
@@ -488,8 +488,8 @@ final class AppModel: NSObject, ObservableObject {
                 case .success:
                     self.refreshInstalledState()
                     self.advanceStage(from: context.stage, packID: packID)
-                case .failure(let message):
-                    self.failDownload(message)
+                case .failure(let error):
+                    self.failDownload(error.message)
                 }
             }
         }
@@ -548,9 +548,9 @@ final class AppModel: NSObject, ObservableObject {
             case .success:
                 self.engineReady = true
                 self.engineError = nil
-            case .failure(let message):
+            case .failure(let error):
                 self.engineReady = false
-                self.engineError = message
+                self.engineError = error.message
             }
         }
     }

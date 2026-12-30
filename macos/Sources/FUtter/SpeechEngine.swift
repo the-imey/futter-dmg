@@ -25,7 +25,7 @@ final class SpeechEngine {
         vadPath: String,
         paraPath: String?,
         language: String,
-        completion: @escaping (Result<Void, String>) -> Void
+        completion: @escaping (Result<Void, FutterError>) -> Void
     ) {
         queue.async { [weak self] in
             guard let self else { return }
@@ -58,12 +58,12 @@ final class SpeechEngine {
 
             if let created {
                 self.handle = created
-                let outcome: Result<Void, String> = .success(())
+                let outcome: Result<Void, FutterError> = .success(())
                 DispatchQueue.main.async { completion(outcome) }
             } else {
                 let message = String(cString: errorBuffer)
                 let fallback = futter_last_error().map { String(cString: $0) } ?? "Could not load the speech model."
-                let outcome: Result<Void, String> = .failure(message.isEmpty ? fallback : message)
+                let outcome: Result<Void, FutterError> = .failure(FutterError(message.isEmpty ? fallback : message))
                 DispatchQueue.main.async { completion(outcome) }
             }
         }

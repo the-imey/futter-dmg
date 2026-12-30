@@ -3,6 +3,16 @@ import CoreText
 import Foundation
 import SwiftUI
 
+struct FutterError: LocalizedError, Equatable {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+
+    var errorDescription: String? { message }
+}
+
 // MARK: - Shortcut
 
 struct ShortcutConfig: Codable, Equatable {
