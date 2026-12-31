@@ -120,10 +120,16 @@ public static class Ui
                 }
                 try
                 {
-                    var families = Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies();
-                    string? detected = families.FirstOrDefault(
+                    var families = Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies().ToList();
+                    var yekanFamilies = families
+                        .Where(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    string? detected = yekanFamilies.FirstOrDefault(
                             f => string.Equals(f, family, StringComparison.OrdinalIgnoreCase))
-                        ?? families.FirstOrDefault(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase));
+                        ?? yekanFamilies.FirstOrDefault(
+                            f => !f.Contains("Expanded", StringComparison.OrdinalIgnoreCase)
+                                && !f.Contains("Condensed", StringComparison.OrdinalIgnoreCase))
+                        ?? yekanFamilies.FirstOrDefault();
                     if (!string.IsNullOrWhiteSpace(detected)) family = detected;
                 }
                 catch

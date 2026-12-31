@@ -107,7 +107,7 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-9
+          tag_name: mac-test-build-10
           target_commitish: ${{ github.sha }}
           name: FUtter test build 0.1.5 (macOS and Windows)
           prerelease: true
