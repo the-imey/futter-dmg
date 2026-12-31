@@ -60,7 +60,7 @@ public static class PixelIcon
                 try
                 {
                     File.AppendAllText(
-                        Path.Combine(Path.GetTempPath(), "futter-selftest.log"),
+                        System.IO.Path.Combine(System.IO.Path.GetTempPath(), "futter-selftest.log"),
                         $"pixelicon {name} failed: {ex}\n");
                 }
                 catch
