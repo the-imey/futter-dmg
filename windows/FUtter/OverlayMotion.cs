@@ -83,7 +83,7 @@ public static class OverlayMotion
         int prefix = 0;
         while (prefix < existing.Count
             && prefix < incoming.Count
-            && string.Equals(existing[prefix].Text, incoming[prefix].Text, StringComparison.Ordinal))
+            && string.Equals(existing[prefix].Text, incoming[prefix], StringComparison.Ordinal))
         {
             prefix++;
         }
