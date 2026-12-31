@@ -5,10 +5,10 @@ final class OverlayView: NSView {
     private let blurView = NSVisualEffectView()
     private let glassView = OverlayGlassView()
     private let waveformView = OverlayWaveformView()
+    private let textSurface = OverlayTextSurface()
     private let noticeField = NSTextField(labelWithString: "")
     private let copiedView = NSImageView()
 
-    private var wordViews: [String: NSTextField] = [:]
     private var currentMode: OverlayMode = .idle
     private var currentWords: [DisplayWord] = []
     private var currentNotice: String?
@@ -22,7 +22,8 @@ final class OverlayView: NSView {
     var level: Double = 0 {
         didSet {
             guard animationTimer == nil else { return }
-            waveformView.level = currentMode == .listening ? level : 0
+            let activeMode = currentMode == .listening || currentMode == .processing
+            waveformView.level = activeMode ? level : 0
             waveformView.needsDisplay = true
             glassView.level = level
             glassView.needsDisplay = true
@@ -59,6 +60,10 @@ final class OverlayView: NSView {
         waveformView.wantsLayer = true
         addSubview(waveformView)
 
+        textSurface.wantsLayer = true
+        textSurface.isHidden = true
+        addSubview(textSurface)
+
         noticeField.isHidden = true
         noticeField.isEditable = false
         noticeField.isSelectable = false
@@ -77,8 +82,6 @@ final class OverlayView: NSView {
         copiedView.isHidden = true
         addSubview(copiedView)
 
-        noticeField.isHidden = true
-        copiedView.isHidden = true
         waveformView.isHidden = true
     }
 
@@ -93,10 +96,12 @@ final class OverlayView: NSView {
         currentFont = OverlayMetrics.liveFont(languageCode: snapshot.languageCode)
         currentIsRTL = snapshot.isRTL
         glassView.mode = snapshot.mode
-        waveformView.active = snapshot.mode == .listening
 
-        let desiredWords = snapshot.mode == .listening ? snapshot.words : []
-        updateWordViews(desiredWords)
+        let desiredWords = snapshot.mode == .listening
+            ? OverlayMetrics.fittingWords(snapshot.words, languageCode: snapshot.languageCode)
+            : []
+        currentWords = desiredWords
+        let text = OverlayTextLayoutEngine.joined(desiredWords)
 
         if snapshot.mode == .idle, let notice = snapshot.notice, !notice.isEmpty {
             let paragraph = NSMutableParagraphStyle()
@@ -130,72 +135,21 @@ final class OverlayView: NSView {
             copiedView.isHidden = true
         }
 
-        if snapshot.mode != .listening {
-            waveformView.level = 0
-        }
+        let waveformActive = snapshot.mode == .listening || snapshot.mode == .processing
+        waveformView.active = waveformActive
+        waveformView.level = snapshot.mode == .processing ? 0.35 : level
         glassView.level = level
         glassView.time = animationTime
         glassView.needsDisplay = true
         updateTimer()
         needsLayout = true
         layoutSubtreeIfNeeded()
-    }
-
-    private func updateWordViews(_ words: [DisplayWord]) {
-        currentWords = words
-        let desiredIDs = Set(words.map(\.id))
-        let staleIDs = wordViews.keys.filter { !desiredIDs.contains($0) }
-        for id in staleIDs {
-            wordViews[id]?.removeFromSuperview()
-            wordViews.removeValue(forKey: id)
-        }
-
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: currentFont,
-            .foregroundColor: NSColor(calibratedWhite: 0.10, alpha: 0.90)
-        ]
-
-        for word in words {
-            if let existing = wordViews[word.id] {
-                existing.attributedStringValue = NSAttributedString(string: word.text, attributes: attributes)
-            } else {
-                let label = NSTextField(labelWithString: "")
-                label.isEditable = false
-                label.isSelectable = false
-                label.isBezeled = false
-                label.drawsBackground = false
-                label.isBordered = false
-                label.lineBreakMode = .byClipping
-                label.maximumNumberOfLines = 1
-                label.wantsLayer = true
-                label.attributedStringValue = NSAttributedString(string: word.text, attributes: attributes)
-                addSubview(label)
-                wordViews[word.id] = label
-                animateFlipIn(label)
-            }
-        }
-    }
-
-    private func animateFlipIn(_ view: NSTextField) {
-        guard let layer = view.layer else { return }
-        var from = CATransform3DIdentity
-        from.m34 = -1.0 / 500.0
-        from = CATransform3DRotate(from, CGFloat(82) * .pi / 180, 1, 0, 0)
-        layer.transform = CATransform3DIdentity
-        layer.opacity = 1
-
-        let transformAnimation = CABasicAnimation(keyPath: "transform")
-        transformAnimation.fromValue = NSValue(caTransform3D: from)
-        transformAnimation.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        transformAnimation.duration = 0.34
-        transformAnimation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(transformAnimation, forKey: "flipIn")
-
-        let opacityAnimation = CABasicAnimation(keyPath: "opacity")
-        opacityAnimation.fromValue = 0
-        opacityAnimation.toValue = 1
-        opacityAnimation.duration = 0.24
-        layer.add(opacityAnimation, forKey: "fadeIn")
+        textSurface.setText(
+            text,
+            font: currentFont,
+            isRTL: currentIsRTL,
+            animated: snapshot.mode == .listening && isOverlayVisible
+        )
     }
 
     override func layout() {
@@ -214,10 +168,11 @@ final class OverlayView: NSView {
         let showCopied = currentMode == .copied
         let showNotice = currentMode == .idle && (currentNotice?.isEmpty == false)
         let showWords = currentMode == .listening && !currentWords.isEmpty
-        let showWaveform = !showCopied && !showNotice
+        let showWaveform = !showCopied && !showNotice && !showWords
 
         copiedView.isHidden = !showCopied
         noticeField.isHidden = !showNotice
+        textSurface.isHidden = !showWords
         waveformView.isHidden = !showWaveform
 
         if showCopied {
@@ -257,30 +212,28 @@ final class OverlayView: NSView {
                 width: waveSize,
                 height: waveSize
             )
-
-            let textLayout = OverlayMetrics.layoutWords(
-                currentWords,
-                maxTextWidth: textAreaWidth,
+            let text = OverlayTextLayoutEngine.joined(currentWords)
+            let measured = OverlayTextLayoutEngine.measure(
+                text: text,
                 font: currentFont,
-                isRTL: currentIsRTL
+                isRTL: currentIsRTL,
+                maxWidth: textAreaWidth
             )
-            let textTop = (bounds.height - textLayout.size.height) / 2
-            for placement in textLayout.placements {
-                guard let label = wordViews[placement.word.id] else { continue }
-                label.frame = CGRect(
-                    x: textAreaX + placement.frame.minX,
-                    y: bounds.height - textTop - placement.frame.maxY,
-                    width: placement.frame.width,
-                    height: placement.frame.height
-                )
-            }
+            let availableHeight = max(1, bounds.height - OverlayMetrics.verticalPadding)
+            let textHeight = min(max(1, ceil(measured.height)), availableHeight)
+            textSurface.frame = CGRect(
+                x: textAreaX,
+                y: (bounds.height - textHeight) / 2,
+                width: max(1, textAreaWidth),
+                height: textHeight
+            )
         } else if showWaveform {
             let size = OverlayMetrics.largeWaveSize
             waveformView.frame = centeredRect(size: CGSize(width: size, height: size), in: bounds)
         }
 
         waveformView.time = animationTime
-        waveformView.level = currentMode == .listening ? level : 0
+        waveformView.level = currentMode == .processing ? 0.35 : (currentMode == .listening ? level : 0)
         waveformView.needsDisplay = true
         glassView.time = animationTime
         glassView.level = level
@@ -288,7 +241,7 @@ final class OverlayView: NSView {
     }
 
     private func computedCornerRadius(for size: CGSize) -> CGFloat {
-        if currentMode == .copied || size.width <= OverlayMetrics.baseHeight * 1.16 {
+        if currentMode == .copied || currentMode == .processing || size.width <= OverlayMetrics.baseHeight * 1.16 {
             return size.height / 2
         }
         return min(48 * OverlayMetrics.scale, size.height / 2)
@@ -304,7 +257,7 @@ final class OverlayView: NSView {
     }
 
     private func updateTimer() {
-        let shouldAnimate = isOverlayVisible && currentMode == .listening
+        let shouldAnimate = isOverlayVisible && (currentMode == .listening || currentMode == .processing)
         if shouldAnimate {
             if animationTimer == nil {
                 animationTime = CACurrentMediaTime()
@@ -312,7 +265,7 @@ final class OverlayView: NSView {
                     guard let self else { return }
                     self.animationTime = CACurrentMediaTime()
                     self.waveformView.time = self.animationTime
-                    self.waveformView.level = self.level
+                    self.waveformView.level = self.currentMode == .processing ? 0.35 : self.level
                     self.waveformView.needsDisplay = true
                     self.glassView.time = self.animationTime
                     self.glassView.level = self.level
@@ -326,7 +279,7 @@ final class OverlayView: NSView {
             animationTimer = nil
             animationTime = CACurrentMediaTime()
             waveformView.time = animationTime
-            waveformView.level = currentMode == .listening ? level : 0
+            waveformView.level = currentMode == .processing ? 0.35 : (currentMode == .listening ? level : 0)
             waveformView.needsDisplay = true
             glassView.time = animationTime
             glassView.level = level
@@ -381,7 +334,7 @@ private final class OverlayGlassView: NSView {
 
         context.saveGState()
         context.setBlendMode(.plusLighter)
-        let modeFactor: CGFloat = mode == .listening ? 1.0 : 0.65
+        let modeFactor: CGFloat = (mode == .listening || mode == .processing) ? 1.0 : 0.65
         let intensity = modeFactor * (0.26 + 0.20 * CGFloat(min(1, max(0, level))))
         let glowRadius = max(bounds.height, 110 * OverlayMetrics.scale) * 0.86
         let firstCenter = CGPoint(
@@ -470,8 +423,8 @@ private final class OverlayWaveformView: NSView {
         let size = min(bounds.width, bounds.height)
         guard size > 0 else { return }
         let bases: [CGFloat] = [0.56, 0.80, 1.0, 0.74, 0.48]
-        let barWidth = max(1.1, size * 0.108)
-        let spacing = max(0.75, size * 0.105)
+        let barWidth = max(1.0, size * 0.108)
+        let spacing = max(0.7, size * 0.105)
         let totalWidth = barWidth * 5 + spacing * 4
         let startX = (bounds.width - totalWidth) / 2
 

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FUtter.Tests</RootNamespace>
+    <AssemblyName>FUtter.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\FUtter\OverlayMetrics.cs" Link="OverlayMetrics.cs" />
+    <Compile Include="..\FUtter\ShortcutModel.cs" Link="ShortcutModel.cs" />
+    <Compile Include="..\FUtter\DownloadSources.cs" Link="DownloadSources.cs" />
+  </ItemGroup>
+</Project>

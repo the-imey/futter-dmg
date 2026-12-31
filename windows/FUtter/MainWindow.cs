@@ -12,6 +12,7 @@ public sealed class MainWindow : Window
     private readonly Grid _root;
     private readonly Border _sidebar;
     private readonly ContentControl _contentHost = new();
+    private readonly ContentControl _downloadHost = new();
     private readonly List<CatalogLanguage> _languageList = new();
     private readonly WindowsShortcut[] _shortcuts = WindowsShortcut.All;
 
@@ -24,7 +25,8 @@ public sealed class MainWindow : Window
     {
         _model = model;
         Title = "FUtter";
-        SystemBackdrop = new MicaBackdrop();
+        SystemBackdrop = new DesktopAcrylicBackdrop();
+        Ui.PrepareLightRoot(_root);
 
         _root = new Grid();
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
@@ -40,6 +42,13 @@ public sealed class MainWindow : Window
         Grid.SetColumn(_sidebar, 0);
         _root.Children.Add(_sidebar);
 
+        var contentColumn = new Grid();
+        contentColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        contentColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _downloadHost.Margin = new Thickness(32, 18, 32, 0);
+        Grid.SetRow(_downloadHost, 0);
+        contentColumn.Children.Add(_downloadHost);
+
         var scroll = new ScrollViewer
         {
             Content = _contentHost,
@@ -47,8 +56,10 @@ public sealed class MainWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Padding = new Thickness(32, 26, 32, 28)
         };
-        Grid.SetColumn(scroll, 2);
-        _root.Children.Add(scroll);
+        Grid.SetRow(scroll, 1);
+        contentColumn.Children.Add(scroll);
+        Grid.SetColumn(contentColumn, 2);
+        _root.Children.Add(contentColumn);
 
         Content = _root;
         _model.StateChanged += OnModelChanged;
@@ -90,8 +101,6 @@ public sealed class MainWindow : Window
             _model.Shortcut.Id,
             _model.StartAtLogin,
             _model.Permissions.Microphone,
-            _model.Permissions.Keyboard,
-            _model.Permissions.Paste,
             _model.SettingsError ?? "");
     }
 
@@ -106,6 +115,9 @@ public sealed class MainWindow : Window
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
         BuildSidebar();
+        _downloadHost.Content = _model.ActiveDownloadPack != null || _model.DownloadError != null
+            ? DownloadCard()
+            : null;
         _contentHost.Content = _tab == "history" ? BuildHistory() : BuildSettings();
     }
 
@@ -117,12 +129,9 @@ public sealed class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var top = Ui.Column(18);
-        var brand = Ui.Row(10);
-        brand.Children.Add(Ui.BrandMark(38));
-        var brandText = Ui.Column(1);
-        brandText.Children.Add(Ui.Text("FUtter", 18, 700, Ui.Ink, false, Ui.UiFont));
-        brandText.Children.Add(Ui.Text("Offline dictation", 11, 500, Ui.InkSoft));
-        brand.Children.Add(brandText);
+        var brand = Ui.Column(1);
+        brand.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
+        brand.Children.Add(Ui.Text("Offline dictation", 11, 500, Ui.InkSoft));
         top.Children.Add(brand);
 
         var nav = Ui.Column(6);
@@ -256,7 +265,7 @@ public sealed class MainWindow : Window
         {
             top.Children.Add(Ui.Text($"· {entry.DurationSeconds:0.0} s", 11, 500, Ui.InkFaint));
         }
-        top.Children.Add(Ui.Text(copied ? "✓" : "⧉", 14, 600, copied ? Ui.Ink : Ui.InkFaint));
+        top.Children.Add(Ui.Text(copied ? "✓" : "⧉", 14, 600, copied ? Ui.Success : Ui.InkFaint));
         stack.Children.Add(top);
 
         stack.Children.Add(new TextBlock
@@ -300,11 +309,6 @@ public sealed class MainWindow : Window
         title.Children.Add(Ui.Text("Settings", 30, 700, Ui.Ink, false, Ui.UiFont));
         title.Children.Add(Ui.Text("Language, shortcut, startup and system access", 13, 500, Ui.InkSoft));
         content.Children.Add(title);
-
-        if (_model.ActiveDownloadPack != null || _model.DownloadError != null)
-        {
-            content.Children.Add(DownloadCard());
-        }
 
         content.Children.Add(SettingsSection("Language & model", BuildLanguageSettings()));
         content.Children.Add(SettingsSection("Shortcut", BuildShortcutSettings()));
@@ -363,7 +367,7 @@ public sealed class MainWindow : Window
             info.Children.Add(Ui.Text($"{PackDisplayName(pack)} · {pack.Size.FileSize()}", 12, 500, Ui.InkSoft, true));
             if (!string.IsNullOrEmpty(_model.EngineError) && _model.SelectedPackInstalled)
             {
-                info.Children.Add(Ui.Text(_model.EngineError!, 11, 500, new SolidColorBrush(Windows.UI.Color.FromArgb(230, 150, 30, 30)), true));
+                info.Children.Add(Ui.Text(_model.EngineError!, 11, 500, Ui.Error, true));
             }
             Grid.SetColumn(info, 0);
             packGrid.Children.Add(info);
@@ -440,7 +444,7 @@ public sealed class MainWindow : Window
         stack.Children.Add(row);
         if (!string.IsNullOrEmpty(_model.SettingsError))
         {
-            stack.Children.Add(Ui.Text(_model.SettingsError!, 11, 500, new SolidColorBrush(Windows.UI.Color.FromArgb(230, 150, 30, 30)), true));
+            stack.Children.Add(Ui.Text(_model.SettingsError!, 11, 500, Ui.Error, true));
         }
         return stack;
     }
@@ -453,9 +457,9 @@ public sealed class MainWindow : Window
             Ui.SecondaryButton("Test", async (_, _) => await _model.TestMicrophoneAsync(), true),
             Ui.SecondaryButton("Open Settings", (_, _) => _model.OpenMicrophoneSettings(), true)
         }));
-        stack.Children.Add(PermissionRow("\uE765", "Global shortcut", _model.Permissions.Keyboard, new List<UIElement>()));
-        stack.Children.Add(PermissionRow("\uE77F", "Paste into other apps", _model.Permissions.Paste, new List<UIElement>()));
-        stack.Children.Add(Ui.Text("FUtter never requests Screen Recording.", 11, 500, Ui.InkSoft, true));
+        stack.Children.Add(Ui.Text(
+            "Microphone is the only system permission FUtter needs. The global shortcut and paste use local Windows input and never request screen access.",
+            11, 500, Ui.InkSoft, true));
         return stack;
     }
 
@@ -506,12 +510,10 @@ public sealed class MainWindow : Window
 
     private UIElement BuildAboutSettings()
     {
-        var row = Ui.Row(12);
-        row.Children.Add(Ui.BrandMark(36));
-        var text = Ui.Column(3);
-        text.Children.Add(Ui.Text("FUtter 0.1.0", 14, 600));
-        text.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
-        row.Children.Add(text);
+        var row = Ui.Column(3);
+        row.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
+        row.Children.Add(Ui.Text("Version 0.1.1", 13, 600));
+        row.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
         return row;
     }
 

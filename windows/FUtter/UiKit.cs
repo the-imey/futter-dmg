@@ -77,6 +77,28 @@ public static class Ui
     public static readonly SolidColorBrush CardFill = new(Color.FromArgb(185, 255, 255, 255));
     public static readonly SolidColorBrush CardStroke = new(Color.FromArgb(24, 0, 0, 0));
     public static readonly SolidColorBrush PillFill = new(Color.FromArgb(22, 0, 0, 0));
+    public static readonly SolidColorBrush Success = new(Color.FromArgb(255, 102, 156, 125));
+    public static readonly SolidColorBrush Error = new(Color.FromArgb(235, 166, 55, 55));
+    public static readonly SolidColorBrush Warning = new(Color.FromArgb(235, 166, 112, 35));
+
+    public static void PrepareLightRoot(FrameworkElement root)
+    {
+        root.RequestedTheme = ElementTheme.Light;
+        if (root is Panel panel)
+        {
+            panel.Background = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0),
+                EndPoint = new Windows.Foundation.Point(1, 1),
+                GradientStops = new GradientStopCollection
+                {
+                    new GradientStop { Color = Color.FromArgb(228, 250, 250, 249), Offset = 0 },
+                    new GradientStop { Color = Color.FromArgb(206, 242, 242, 241), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(226, 250, 250, 249), Offset = 1 }
+                }
+            };
+        }
+    }
 
     public static FontFamily UiFont { get; } = new("Segoe UI Variable Display");
     public static FontFamily UiTextFont { get; } = new("Segoe UI Variable Text");
@@ -208,35 +230,4 @@ public static class Ui
         };
     }
 
-    public static Border BrandMark(double size = 38)
-    {
-        var image = new Image
-        {
-            Width = size,
-            Height = size,
-            Stretch = Stretch.UniformToFill
-        };
-        try
-        {
-            string icon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.png");
-            if (File.Exists(icon))
-            {
-                image.Source = new BitmapImage { UriSource = new Uri(icon) };
-            }
-        }
-        catch
-        {
-            // The text brand remains usable if the icon file is missing.
-        }
-        return new Border
-        {
-            Width = size,
-            Height = size,
-            CornerRadius = new CornerRadius(size * 0.24),
-            Child = image,
-            Background = White,
-            BorderBrush = CardStroke,
-            BorderThickness = new Thickness(1)
-        };
-    }
 }

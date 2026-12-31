@@ -18,20 +18,24 @@ downloaded from the internet.
 
 ## What is implemented
 
-- Three-step onboarding: Persian/English primary language cards plus a dropdown
-  for every other language in the official tinyasr catalog, explicit **Download**,
-  hold-to-talk shortcut, and system access.
+- Three-step onboarding: one language dropdown with Persian/English first,
+  explicit **Download**, hold-to-talk shortcut, and only the required system
+  access. Download progress stays visible across onboarding and the main window.
 - Model catalog pinned to tinyasr commit `c2e03f26` and TinyASR model revision
-  `0b8ad96c`, with SHA-256 checks and resumable downloads.
-- macOS: menu-bar-only app, native `NSVisualEffectView` glass, global
-  modifier-only hotkey via `CGEventTap`, focus check and paste via Accessibility,
-  history stored locally as JSON.
-- Windows: tray app with low-level keyboard hook, WinUI 3 shell with Mica,
-  click-through acrylic overlay, history stored locally as JSON.
-- Overlay: quarter-size 30 x 30 pt idle circle, horizontal expansion up to 225 pt, wrapping
-  and vertical growth up to 120 pt after the width limit, live transcript, audio-reactive
-  waveform, copy state. macOS uses an AppKit/Core Animation panel and animates each word
-  with a 3D flip; Windows flips the incoming text block with a 3D projection.
+  `0b8ad96c`, with host-aware checksum handling, gzip validation and resumable
+  downloads.
+- macOS: menu-bar-only app, native glass surfaces, passive modifier monitors and
+  Carbon system hotkeys (no event-tap callback path), focus check and paste via
+  Accessibility, atomic self-install, diagnostics copy, history stored locally
+  as JSON.
+- Windows: single-instance tray app with a low-level keyboard hook, light WinUI 3
+  shell, click-through acrylic overlay, native-format audio capture resampled to
+  16 kHz, and local JSON history.
+- Overlay on both platforms: 30 x 30 idle circle, horizontal expansion up to
+  225 (also capped at 80% of the work area), wrapping and vertical growth up to
+  120. macOS uses Core Text for bidi-correct Persian/English lines and a
+  3D flip on changed lines; Windows flips the incoming text block. Releasing the
+  shortcut shrinks immediately to the circle before the copied check appears.
 
 ## Build locally
 
@@ -50,8 +54,9 @@ bash scripts/build-macos.sh
 This compiles the Rust static library for `aarch64-apple-darwin` and
 `x86_64-apple-darwin`, builds the universal SwiftPM executable, creates
 `AppIcon.icns` from `assets/AppIcon.png`, ad-hoc signs the app, smoke-tests the
-normal window and the quarter-size overlay, and emits
-`dist/FUtter-0.1.2-universal.zip` and `.dmg`.
+normal window, the quarter-size overlay and its release shrink, shortcut
+validation and an atomic self-install in a temporary folder, and emits
+`dist/FUtter-0.1.3-universal.zip` and `.dmg`.
 
 ### Windows 11 (x64)
 
@@ -61,14 +66,17 @@ normal window and the quarter-size overlay, and emits
 
 Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
-and emits `dist/FUtter-0.1.0-win-x64.zip`.
+and emits `dist/FUtter-0.1.1-win-x64.zip`. The no-dependency test project under
+`windows/FUtter.Tests` checks shortcut migration, overlay metrics and download
+source selection.
 
 ## First launch notes
 
 - macOS builds are ad-hoc signed and not notarised. Open the DMG and run
-  `Install FUtter.command`; it copies the app to Applications, clears the
-  download quarantine and opens it. Launching FUtter from Downloads or the
-  mounted DMG also copies it to Applications and reopens it there. If the app is
+  `Install FUtter.command`; it stages and verifies the copy before replacing the
+  old app, clears the download quarantine and opens it. Launching FUtter from
+  Downloads or the mounted DMG also stages an atomic copy to Applications and
+  reopens it there. If the app
   already in Applications and macOS says it is damaged, run
   `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 - The macOS app shows only a text **FUtter** wordmark inside the app; the app
@@ -76,10 +84,12 @@ and emits `dist/FUtter-0.1.0-win-x64.zip`.
 - The macOS app needs only Microphone, Input Monitoring (global shortcut) and
   Accessibility (focused-field check and paste). All three are explained in the
   onboarding Access step and can be granted later in Settings. Diagnostic logs
-  are written to `~/Library/Logs/FUtter/futter.log`.
+  are written to `~/Library/Logs/FUtter/futter.log`; the menu bar and Settings
+  can copy the log together with the latest crash report.
 - Windows needs the microphone privacy toggle under Settings › Privacy & security
   › Microphone. The shortcut uses a local low-level keyboard hook and needs no
-  extra permission.
+  extra permission. A normal launch opens the main window; launching with
+  `--background` (used by Start at login) stays in the tray.
 
 ## Verification status
 

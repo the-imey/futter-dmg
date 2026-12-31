@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         setupStatusItem()
         FutterLog.write("launch: status item ready")
 
+        if CommandLine.arguments.contains("--shortcut-selftest") {
+            runShortcutSelfTest()
+            return
+        }
         if CommandLine.arguments.contains("--overlay-selftest") {
             runOverlaySelfTest()
             return
@@ -46,25 +50,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         FutterLog.write("FUtter startup: \(message)", echo: true)
     }
 
+    private func runShortcutSelfTest() {
+        let cases: [(ShortcutConfig, Bool)] = [
+            (.optionDefault, true),
+            (ShortcutConfig(modifiers: ShortcutConfig.controlBit, keyCode: nil, displayName: "⌃"), true),
+            (ShortcutConfig(modifiers: ShortcutConfig.commandBit, keyCode: 12, displayName: "⌘Q"), false),
+            (ShortcutConfig(modifiers: ShortcutConfig.commandBit, keyCode: nil, displayName: "⌘"), false),
+            (ShortcutConfig(modifiers: 0, keyCode: 0, displayName: "A"), false),
+            (ShortcutConfig(modifiers: 0, keyCode: 122, displayName: "F1"), true),
+            (ShortcutConfig(modifiers: ShortcutConfig.optionBit, keyCode: 12, displayName: "⌥Q"), true)
+        ]
+        let ok = cases.allSatisfy { $0.0.isSafe == $0.1 }
+        FutterLog.write("FUtter shortcut selftest: \(ok ? "ok" : "failed")", echo: true)
+        exit(ok ? 0 : 1)
+    }
+
     private func runOverlaySelfTest() {
         model.overlayMode = .listening
         model.liveWords = [DisplayWord(id: "selftest-0", text: "FUtter", join: false)]
         model.updateCapsuleSize()
         model.overlayVisible = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self, let overlay = self.overlayController else {
                 FutterLog.write("FUtter selftest: visible=false reason=no-controller", echo: true)
                 exit(1)
             }
-            let frame = overlay.overlayFrame
-            let visible = overlay.isOverlayVisible
-            let heightOK = abs(frame.height - OverlayMetrics.baseHeight) < 0.6
-            let widthOK = frame.width >= OverlayMetrics.baseHeight && frame.width <= OverlayMetrics.maxWidth + 0.6
-            FutterLog.write(
-                "FUtter selftest: visible=\(visible) width=\(String(format: "%.1f", Double(frame.width))) height=\(String(format: "%.1f", Double(frame.height)))",
-                echo: true
-            )
-            exit(visible && heightOK && widthOK ? 0 : 1)
+            let initial = overlay.overlayFrame
+            let initialOK = overlay.isOverlayVisible
+                && abs(initial.height - OverlayMetrics.baseHeight) < 0.6
+                && initial.width >= OverlayMetrics.baseHeight
+                && initial.width <= OverlayMetrics.maxWidth + 0.6
+
+            let words = (0..<48).map { index in
+                DisplayWord(id: "selftest-long-\(index)", text: "واژه\(index)", join: index > 0 && index % 5 == 0)
+            }
+            self.model.liveWords = words
+            self.model.updateCapsuleSize()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                let expanded = overlay.overlayFrame
+                let expandedOK = expanded.width <= OverlayMetrics.maxWidth + 0.6
+                    && expanded.width > OverlayMetrics.baseHeight
+                    && expanded.height <= OverlayMetrics.maxHeight + 0.6
+
+                self.model.liveWords = []
+                self.model.overlayMode = .processing
+                self.model.updateCapsuleSize()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    let shrunk = overlay.overlayFrame
+                    let shrunkOK = abs(shrunk.height - OverlayMetrics.baseHeight) < 0.6
+                        && abs(shrunk.width - OverlayMetrics.baseHeight) < 0.6
+                    let ok = initialOK && expandedOK && shrunkOK && overlay.isOverlayVisible
+                    FutterLog.write(
+                        "FUtter selftest: visible=\(overlay.isOverlayVisible) width=\(String(format: "%.1f", Double(shrunk.width))) height=\(String(format: "%.1f", Double(shrunk.height))) initial=\(initialOK) expanded=\(expandedOK) shrunk=\(shrunkOK)",
+                        echo: true
+                    )
+                    exit(ok ? 0 : 1)
+                }
+            }
         }
     }
 
@@ -117,6 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         setup.target = self
         menu.addItem(setup)
 
+        let diagnostics = NSMenuItem(title: "Copy Diagnostics", action: #selector(copyDiagnosticsFromMenu), keyEquivalent: "")
+        diagnostics.target = self
+        menu.addItem(diagnostics)
+
         menu.addItem(.separator())
 
         let language = NSMenuItem(
@@ -152,6 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func openSetupFromMenu() {
         showOnboarding()
+    }
+
+    @objc private func copyDiagnosticsFromMenu() {
+        FutterLog.copyDiagnostics()
     }
 
     @objc private func quitFromMenu() {

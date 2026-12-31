@@ -32,10 +32,16 @@ struct MainWindowView: View {
 
             HStack(spacing: 16) {
                 sidebar
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .panelSurface(cornerRadius: 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                VStack(spacing: 10) {
+                    if model.activeDownloadPack != nil || model.downloadError != nil {
+                        DownloadStatusCard(model: model)
+                            .padding(.horizontal, 2)
+                    }
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .panelSurface(cornerRadius: 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 46)
@@ -249,7 +255,7 @@ private struct HistoryCard: View {
                     Spacer()
                     Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(copied ? Color.black.opacity(0.88) : Color.black.opacity(0.34))
+                        .foregroundStyle(copied ? Palette.sage : Color.black.opacity(0.34))
                 }
 
                 Text(entry.text)
@@ -297,10 +303,6 @@ struct SettingsView: View {
                     Text("Language, shortcut, startup and system access")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(Theme.secondaryInk)
-                }
-
-                if model.activeDownloadPack != nil || model.downloadError != nil {
-                    DownloadStatusCard(model: model)
                 }
 
                 SettingsSection(title: "Language & model") {
@@ -379,6 +381,10 @@ struct SettingsView: View {
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(Color.red.opacity(0.76))
                     }
+                    Button("Copy Diagnostics") {
+                        FutterLog.copyDiagnostics()
+                    }
+                    .buttonStyle(SecondaryButtonStyle(compact: true))
                 }
 
                 SettingsSection(title: "System access") {
@@ -415,7 +421,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Wordmark(size: 21)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Version 0.1.2")
+                            Text("Version 0.1.3")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                             Text("Offline dictation powered by tinyasr. Audio and history stay on this device.")

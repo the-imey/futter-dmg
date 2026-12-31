@@ -1,6 +1,7 @@
 import ApplicationServices
 import AVFoundation
 import CFUtterCore
+import Carbon
 import Cocoa
 import Darwin
 
@@ -159,6 +160,7 @@ enum AudioCaptureError: LocalizedError {
 final class AudioCapture {
     private let engine = AVAudioEngine()
     private var converter: AVAudioConverter?
+    private let converterLock = NSLock()
     private let targetFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: 16_000,
@@ -166,9 +168,19 @@ final class AudioCapture {
         interleaved: false
     )!
     private var running = false
+    private var tapInstalled = false
+    private var configurationObserver: NSObjectProtocol?
 
     var onSamples: (([Float]) -> Void)?
     var onLevel: ((Float) -> Void)?
+    var onInterruption: ((String) -> Void)?
+
+    deinit {
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+        }
+        stop()
+    }
 
     func start() throws {
         guard !running else { return }
@@ -178,32 +190,70 @@ final class AudioCapture {
         guard let converter = AVAudioConverter(from: format, to: targetFormat) else {
             throw AudioCaptureError.converterUnavailable
         }
+        converterLock.lock()
         self.converter = converter
+        converterLock.unlock()
 
+        // A failed earlier start or a route change can leave a tap behind.
+        if tapInstalled {
+            input.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
             self?.process(buffer: buffer, format: format)
         }
+        tapInstalled = true
+        if configurationObserver == nil {
+            configurationObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange,
+                object: engine,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self, self.running else { return }
+                self.stop()
+                self.onInterruption?("The microphone changed or disconnected.")
+            }
+        }
+
         engine.prepare()
         do {
             try engine.start()
             running = true
         } catch {
-            input.removeTap(onBus: 0)
+            if tapInstalled {
+                input.removeTap(onBus: 0)
+                tapInstalled = false
+            }
+            converterLock.lock()
             self.converter = nil
+            converterLock.unlock()
+            engine.stop()
+            engine.reset()
             throw error
         }
     }
 
     func stop() {
-        guard running else { return }
+        let wasRunning = running
         running = false
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
+        if wasRunning {
+            engine.stop()
+            engine.reset()
+        }
+        converterLock.lock()
         converter = nil
+        converterLock.unlock()
     }
 
     private func process(buffer: AVAudioPCMBuffer, format: AVAudioFormat) {
-        guard let converter, let channel = buffer.floatChannelData?[0] else { return }
+        converterLock.lock()
+        let activeConverter = converter
+        converterLock.unlock()
+        guard let activeConverter, let channel = buffer.floatChannelData?[0] else { return }
         let frameCount = Int(buffer.frameLength)
         if frameCount > 0 {
             var sum: Float = 0
@@ -225,17 +275,13 @@ final class AudioCapture {
         let capacity = AVAudioFrameCount((Double(frameCount) * ratio).rounded(.up)) + 64
         guard let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return }
         do {
-            try converter.convert(to: output, from: buffer)
+            try activeConverter.convert(to: output, from: buffer)
         } catch {
             return
         }
         guard let data = output.floatChannelData?[0], output.frameLength > 0 else { return }
         let samples = Array(UnsafeBufferPointer(start: data, count: Int(output.frameLength)))
         onSamples?(samples)
-    }
-
-    deinit {
-        stop()
     }
 }
 
@@ -246,101 +292,171 @@ final class HotkeyMonitor {
     var onPress: (() -> Void)?
     var onRelease: (() -> Void)?
 
-    private(set) var tap: CFMachPort?
-    private var source: CFRunLoopSource?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var hotKeyRef: EventHotKeyRef?
+    private var handlerRef: EventHandlerRef?
     private var isDown = false
+
+    fileprivate static let hotKeySignature: OSType = 0x4655_5454 // FUTT
+    fileprivate static let hotKeyID: UInt32 = 1
 
     init(shortcut: ShortcutConfig = .optionDefault) {
         self.shortcut = shortcut
     }
 
     func update(shortcut: ShortcutConfig) {
+        stop()
         self.shortcut = shortcut
-        isDown = false
     }
 
     @discardableResult
     func start() -> Bool {
-        if tap != nil { return true }
-        let mask = (CGEventMask(1) << CGEventType.flagsChanged.rawValue)
-            | (CGEventMask(1) << CGEventType.keyDown.rawValue)
-            | (CGEventMask(1) << CGEventType.keyUp.rawValue)
-        let user = Unmanaged.passUnretained(self).toOpaque()
-        let options: [CGEventTapOptions] = [.listenOnly, .defaultTap]
-        for option in options {
-            guard let tap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: option,
-                eventsOfInterest: mask,
-                callback: hotkeyTapCallback,
-                userInfo: user
-            ) else {
-                continue
+        if globalMonitor != nil || localMonitor != nil || hotKeyRef != nil { return true }
+        isDown = false
+
+        if shortcut.isModifierOnly {
+            guard startEventMonitors(mask: [.flagsChanged]) else {
+                FutterLog.write("hotkey monitor unavailable; enable Input Monitoring")
+                return false
             }
-            guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
-                CFMachPortInvalidate(tap)
-                continue
-            }
-            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
-            self.tap = tap
-            self.source = source
-            let mode = option == .listenOnly ? "listenOnly" : "defaultTap"
-            FutterLog.write("hotkey tap ready (\(mode)): \(shortcut.displayName)")
+            FutterLog.write("hotkey modifier monitor ready: \(shortcut.displayName)")
             return true
         }
-        FutterLog.write("hotkey tap unavailable; enable Input Monitoring and Accessibility")
-        return false
+
+        if startCarbonHotKey() {
+            FutterLog.write("hotkey registered with system: \(shortcut.displayName)")
+            return true
+        }
+
+        // Fallback for unusual layouts where Carbon registration is unavailable.
+        guard startEventMonitors(mask: [.flagsChanged, .keyDown, .keyUp]) else {
+            FutterLog.write("hotkey monitor unavailable; enable Input Monitoring")
+            return false
+        }
+        FutterLog.write("hotkey passive monitor ready: \(shortcut.displayName)")
+        return true
     }
 
     func stop() {
-        if let tap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            CFMachPortInvalidate(tap)
+        stopEventMonitors()
+        if let hotKeyRef {
+            UnregisterEventHotKey(hotKeyRef)
+            self.hotKeyRef = nil
         }
-        if let source {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        if let handlerRef {
+            RemoveEventHandler(handlerRef)
+            self.handlerRef = nil
         }
-        tap = nil
-        source = nil
         isDown = false
     }
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) {
-        guard type == .flagsChanged || type == .keyDown || type == .keyUp else { return }
+    private func startEventMonitors(mask: NSEvent.EventTypeMask) -> Bool {
+        let global = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.handle(event: event)
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.handle(event: event)
+            return event
+        }
+        globalMonitor = global
+        localMonitor = local
+        return global != nil || local != nil
+    }
 
+    private func stopEventMonitors() {
+        if let globalMonitor {
+            NSEvent.removeMonitor(globalMonitor)
+            self.globalMonitor = nil
+        }
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            self.localMonitor = nil
+        }
+    }
+
+    private func startCarbonHotKey() -> Bool {
+        guard let keyCode = shortcut.keyCode else { return false }
+        var eventTypes = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
+        ]
+        let user = Unmanaged.passUnretained(self).toOpaque()
+        let installStatus = InstallEventHandler(
+            GetApplicationEventTarget(),
+            carbonHotKeyHandler,
+            eventTypes.count,
+            &eventTypes,
+            user,
+            &handlerRef
+        )
+        guard installStatus == noErr else {
+            handlerRef = nil
+            return false
+        }
+        let identifier = EventHotKeyID(signature: Self.hotKeySignature, id: Self.hotKeyID)
+        let registerStatus = RegisterEventHotKey(
+            UInt32(keyCode),
+            carbonModifiers(shortcut.modifiers),
+            identifier,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+        guard registerStatus == noErr else {
+            hotKeyRef = nil
+            if let handlerRef {
+                RemoveEventHandler(handlerRef)
+                self.handlerRef = nil
+            }
+            return false
+        }
+        return true
+    }
+
+    private func carbonModifiers(_ modifiers: UInt) -> UInt32 {
+        var result: UInt32 = 0
+        if modifiers & ShortcutConfig.controlBit != 0 { result |= UInt32(controlKey) }
+        if modifiers & ShortcutConfig.optionBit != 0 { result |= UInt32(optionKey) }
+        if modifiers & ShortcutConfig.shiftBit != 0 { result |= UInt32(shiftKey) }
+        if modifiers & ShortcutConfig.commandBit != 0 { result |= UInt32(cmdKey) }
+        return result
+    }
+
+    fileprivate func handle(event: NSEvent) {
         if shortcut.isModifierOnly {
-            guard type == .flagsChanged else { return }
-            let bits = ShortcutFlags.bits(from: event.flags) & shortcut.modifiers
+            guard event.type == .flagsChanged else { return }
+            let bits = ShortcutFlags.bits(from: event.modifierFlags) & shortcut.modifiers
             let pressed = shortcut.modifiers != 0 && bits == shortcut.modifiers
             setDown(pressed)
             return
         }
 
         guard let keyCode = shortcut.keyCode else { return }
-        let eventKey = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-        if type == .keyDown {
-            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
-            guard eventKey == keyCode else { return }
-            let bits = ShortcutFlags.bits(from: event.flags) & shortcut.modifiers
+        if event.type == .keyDown {
+            guard !event.isARepeat, event.keyCode == keyCode else { return }
+            let bits = ShortcutFlags.bits(from: event.modifierFlags) & shortcut.modifiers
             if bits == shortcut.modifiers {
                 setDown(true)
             }
-        } else if type == .keyUp, eventKey == keyCode {
+        } else if event.type == .keyUp, event.keyCode == keyCode {
             setDown(false)
         }
     }
 
-    private func setDown(_ down: Bool) {
+    fileprivate func setDown(_ down: Bool) {
         guard down != isDown else { return }
         isDown = down
-        FutterLog.write("hotkey \(down ? "down" : "up"): \(shortcut.displayName)")
-        let action = { [weak self] in
+        let name = shortcut.displayName
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if down { self.onPress?() } else { self.onRelease?() }
+            FutterLog.write("hotkey \(down ? "down" : "up"): \(name)")
+            if down {
+                self.onPress?()
+            } else {
+                self.onRelease?()
+            }
         }
-        DispatchQueue.main.async(execute: action)
     }
 
     deinit {
@@ -348,17 +464,31 @@ final class HotkeyMonitor {
     }
 }
 
-private let hotkeyTapCallback: CGEventTapCallBack = { _, type, event, user in
-    guard let user else { return Unmanaged.passUnretained(event) }
-    let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(user).takeUnretainedValue()
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let tap = monitor.tap {
-            CGEvent.tapEnable(tap: tap, enable: true)
-        }
-        return Unmanaged.passUnretained(event)
+private let carbonHotKeyHandler: EventHandlerProcPtr = { _, event, user in
+    guard let event, let user else { return noErr }
+    var identifier = EventHotKeyID()
+    let status = GetEventParameter(
+        event,
+        EventParamName(kEventParamDirectObject),
+        EventParamType(typeEventHotKeyID),
+        nil,
+        MemoryLayout<EventHotKeyID>.size,
+        nil,
+        &identifier
+    )
+    guard status == noErr,
+          identifier.signature == HotkeyMonitor.hotKeySignature,
+          identifier.id == HotkeyMonitor.hotKeyID else {
+        return noErr
     }
-    monitor.handle(type: type, event: event)
-    return Unmanaged.passUnretained(event)
+    let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(user).takeUnretainedValue()
+    let kind = GetEventKind(event)
+    if kind == UInt32(kEventHotKeyPressed) {
+        monitor.setDown(true)
+    } else if kind == UInt32(kEventHotKeyReleased) {
+        monitor.setDown(false)
+    }
+    return noErr
 }
 
 // MARK: - Focused field and paste

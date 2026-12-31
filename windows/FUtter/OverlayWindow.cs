@@ -23,7 +23,7 @@ public sealed class OverlayWindow : Window
     private readonly StackPanel _listeningRow;
     private readonly TextBlock _textBlock;
     private readonly TextBlock _noticeText;
-    private readonly StackPanel _copiedPanel;
+    private readonly TextBlock _copiedIcon;
     private readonly DispatcherTimer _timer;
 
     private bool _shown;
@@ -31,12 +31,12 @@ public sealed class OverlayWindow : Window
     private string _lastNotice = "";
     private OverlayMode _lastMode = OverlayMode.Hidden;
 
-    private double _currentWidth = 120;
-    private double _currentHeight = 120;
-    private double _fromWidth = 120;
-    private double _fromHeight = 120;
-    private double _targetWidth = 120;
-    private double _targetHeight = 120;
+    private double _currentWidth = OverlayMetrics.BaseHeight;
+    private double _currentHeight = OverlayMetrics.BaseHeight;
+    private double _fromWidth = OverlayMetrics.BaseHeight;
+    private double _fromHeight = OverlayMetrics.BaseHeight;
+    private double _targetWidth = OverlayMetrics.BaseHeight;
+    private double _targetHeight = OverlayMetrics.BaseHeight;
     private DateTime _animationStarted;
     private bool _animating;
 
@@ -51,6 +51,7 @@ public sealed class OverlayWindow : Window
 
         _root = new Grid
         {
+            RequestedTheme = ElementTheme.Light,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
 
@@ -64,9 +65,9 @@ public sealed class OverlayWindow : Window
                 EndPoint = new Point(1, 1),
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop { Color = Color.FromArgb(226, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(184, 255, 255, 255), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(214, 255, 255, 255), Offset = 1 }
+                    new GradientStop { Color = Color.FromArgb(238, 255, 255, 255), Offset = 0 },
+                    new GradientStop { Color = Color.FromArgb(214, 255, 255, 255), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(230, 255, 255, 255), Offset = 1 }
                 }
             },
             BorderBrush = new LinearGradientBrush
@@ -76,12 +77,17 @@ public sealed class OverlayWindow : Window
                 GradientStops = new GradientStopCollection
                 {
                     new GradientStop { Color = Color.FromArgb(246, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(70, 255, 255, 255), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(30, 0, 0, 0), Offset = 1 }
+                    new GradientStop { Color = Color.FromArgb(100, 255, 255, 255), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(22, 0, 0, 0), Offset = 1 }
                 }
             },
-            BorderThickness = new Thickness(1.2),
-            CornerRadius = new CornerRadius(60)
+            BorderThickness = new Thickness(0.6),
+            CornerRadius = new CornerRadius(OverlayMetrics.BaseHeight / 2),
+            Padding = new Thickness(
+                OverlayMetrics.HorizontalPadding / 2,
+                OverlayMetrics.VerticalPadding / 4,
+                OverlayMetrics.HorizontalPadding / 2,
+                OverlayMetrics.VerticalPadding / 4)
         };
 
         _contentGrid = new Grid
@@ -89,28 +95,30 @@ public sealed class OverlayWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        _capsule.Padding = new Thickness(20, 10, 20, 10);
 
-        _waveLarge = CreateWaveform(58);
-        _waveSmall = CreateWaveform(30);
+        _waveLarge = CreateWaveform(OverlayMetrics.LargeWaveSize);
+        _waveSmall = CreateWaveform(OverlayMetrics.SmallWaveSize);
         _waveLarge.HorizontalAlignment = HorizontalAlignment.Center;
         _waveLarge.VerticalAlignment = VerticalAlignment.Center;
 
         _textBlock = new TextBlock
         {
             FontFamily = Ui.UiFont,
-            FontSize = 27,
+            FontSize = OverlayMetrics.FontSize,
             FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 },
             Foreground = Ui.Ink,
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 772
+            MaxWidth = OverlayMetrics.MaxWidth
+                - OverlayMetrics.HorizontalPadding
+                - OverlayMetrics.SmallWaveSize
+                - OverlayMetrics.ContentSpacing
         };
 
         _listeningRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = OverlayMetrics.ContentSpacing,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -120,7 +128,7 @@ public sealed class OverlayWindow : Window
         _noticeText = new TextBlock
         {
             FontFamily = Ui.UiTextFont,
-            FontSize = 17,
+            FontSize = OverlayMetrics.NoticeFontSize,
             FontWeight = new Windows.UI.Text.FontWeight { Weight = 500 },
             Foreground = Ui.InkSoft,
             TextWrapping = TextWrapping.Wrap,
@@ -129,36 +137,21 @@ public sealed class OverlayWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        _copiedPanel = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            Spacing = 2,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        _copiedPanel.Children.Add(new TextBlock
+        _copiedIcon = new TextBlock
         {
             Text = "✓",
             FontFamily = Ui.UiFont,
-            FontSize = 36,
+            FontSize = OverlayMetrics.CopiedIconSize,
             FontWeight = new Windows.UI.Text.FontWeight { Weight = 700 },
-            Foreground = Ui.Ink,
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-        _copiedPanel.Children.Add(new TextBlock
-        {
-            Text = "Copied",
-            FontFamily = Ui.UiTextFont,
-            FontSize = 11,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 },
-            Foreground = Ui.InkSoft,
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
+            Foreground = Ui.Success,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
 
         _contentGrid.Children.Add(_waveLarge);
         _contentGrid.Children.Add(_listeningRow);
         _contentGrid.Children.Add(_noticeText);
-        _contentGrid.Children.Add(_copiedPanel);
+        _contentGrid.Children.Add(_copiedIcon);
         _capsule.Child = _contentGrid;
         _root.Children.Add(_capsule);
         Content = _root;
@@ -170,9 +163,7 @@ public sealed class OverlayWindow : Window
         _timer.Tick += OnTimerTick;
 
         _model.StateChanged += OnModelChanged;
-        // Create the HWND and load the XAML content once, then keep the overlay hidden
-        // until a dictation starts. WS_EX_NOACTIVATE is already set.
-        Activate();
+        // Do not call Activate(): the overlay must never steal focus at launch.
         SetVisibleContent(false);
     }
 
@@ -197,7 +188,10 @@ public sealed class OverlayWindow : Window
             NativeMethods.HWND_TOPMOST,
             0, 0, 0, 0,
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
-        AppWindow.MoveAndResize(new RectInt32(0, 0, 120, 120));
+        AppWindow.MoveAndResize(new RectInt32(
+            0, 0,
+            Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight)),
+            Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight))));
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
     }
 
@@ -206,14 +200,14 @@ public sealed class OverlayWindow : Window
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = size * 0.10,
+            Spacing = Math.Max(0.7, size * 0.105),
             VerticalAlignment = VerticalAlignment.Center
         };
         for (int i = 0; i < 5; i++)
         {
             panel.Children.Add(new Border
             {
-                Width = Math.Max(3.5, size * 0.108),
+                Width = Math.Max(1.0, size * 0.108),
                 Height = size * 0.55,
                 CornerRadius = new CornerRadius(size),
                 Background = Ui.Ink,
@@ -225,7 +219,10 @@ public sealed class OverlayWindow : Window
 
     private void OnModelChanged()
     {
-        bool shouldShow = _model.OverlayMode != OverlayMode.Hidden || !string.IsNullOrEmpty(_model.OverlayNotice);
+        bool listening = _model.OverlayMode == OverlayMode.Listening;
+        bool noticeVisible = _model.OverlayMode == OverlayMode.Hidden
+            && !string.IsNullOrEmpty(_model.OverlayNotice);
+        bool shouldShow = _model.OverlayMode != OverlayMode.Hidden || noticeVisible;
         if (!shouldShow)
         {
             if (_shown) HideOverlay();
@@ -241,9 +238,14 @@ public sealed class OverlayWindow : Window
 
     private void UpdateContentIfNeeded()
     {
-        string text = _model.OverlayMode == OverlayMode.Listening ? _model.JoinedLiveText : "";
+        bool listening = _model.OverlayMode == OverlayMode.Listening;
+        string text = listening ? _model.JoinedLiveText : "";
         string notice = _model.OverlayMode == OverlayMode.Hidden ? (_model.OverlayNotice ?? "") : "";
-        if (_lastMode == _model.OverlayMode && _lastText == text && _lastNotice == notice) return;
+        if (_lastMode == _model.OverlayMode && _lastText == text && _lastNotice == notice)
+        {
+            if (UseAnimatedWaveform()) EnsureTimer();
+            return;
+        }
 
         bool textChanged = _lastText != text;
         _lastMode = _model.OverlayMode;
@@ -252,22 +254,24 @@ public sealed class OverlayWindow : Window
 
         double targetWidth;
         double targetHeight;
+        _waveLarge.Visibility = Visibility.Collapsed;
+        _waveSmall.Visibility = Visibility.Collapsed;
+        _listeningRow.Visibility = Visibility.Collapsed;
+        _noticeText.Visibility = Visibility.Collapsed;
+        _copiedIcon.Visibility = Visibility.Collapsed;
 
         if (_model.OverlayMode == OverlayMode.Listening)
         {
-            _copiedPanel.Visibility = Visibility.Collapsed;
-            _noticeText.Visibility = Visibility.Collapsed;
             if (string.IsNullOrEmpty(text))
             {
-                _listeningRow.Visibility = Visibility.Collapsed;
                 _waveLarge.Visibility = Visibility.Visible;
-                targetWidth = 120;
-                targetHeight = 120;
+                targetWidth = OverlayMetrics.BaseHeight;
+                targetHeight = OverlayMetrics.BaseHeight;
             }
             else
             {
-                _waveLarge.Visibility = Visibility.Collapsed;
                 _listeningRow.Visibility = Visibility.Visible;
+                _waveSmall.Visibility = Visibility.Visible;
                 _textBlock.Text = text;
                 _textBlock.FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont;
                 _textBlock.TextAlignment = _model.IsRtl ? TextAlignment.Right : TextAlignment.Left;
@@ -279,20 +283,20 @@ public sealed class OverlayWindow : Window
                 }
             }
         }
+        else if (_model.OverlayMode == OverlayMode.Processing)
+        {
+            _waveLarge.Visibility = Visibility.Visible;
+            targetWidth = OverlayMetrics.BaseHeight;
+            targetHeight = OverlayMetrics.BaseHeight;
+        }
         else if (_model.OverlayMode == OverlayMode.Copied)
         {
-            _waveLarge.Visibility = Visibility.Collapsed;
-            _listeningRow.Visibility = Visibility.Collapsed;
-            _noticeText.Visibility = Visibility.Collapsed;
-            _copiedPanel.Visibility = Visibility.Visible;
-            targetWidth = 120;
-            targetHeight = 120;
+            _copiedIcon.Visibility = Visibility.Visible;
+            targetWidth = OverlayMetrics.BaseHeight;
+            targetHeight = OverlayMetrics.BaseHeight;
         }
         else
         {
-            _waveLarge.Visibility = Visibility.Collapsed;
-            _listeningRow.Visibility = Visibility.Collapsed;
-            _copiedPanel.Visibility = Visibility.Collapsed;
             _noticeText.Visibility = Visibility.Visible;
             _noticeText.Text = notice;
             (targetWidth, targetHeight) = MeasureNotice(notice);
@@ -301,56 +305,74 @@ public sealed class OverlayWindow : Window
         AnimateTo(targetWidth, targetHeight, animate: _shown);
     }
 
+    private static double MaxTextWidth() =>
+        OverlayMetrics.MaxWidth
+        - OverlayMetrics.HorizontalPadding
+        - OverlayMetrics.SmallWaveSize
+        - OverlayMetrics.ContentSpacing;
+
     private (double Width, double Height) MeasureListening(string text)
     {
         var probe = new TextBlock
         {
             Text = text,
             FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont,
-            FontSize = 27,
+            FontSize = OverlayMetrics.FontSize,
             FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 },
             TextWrapping = TextWrapping.NoWrap
         };
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         double single = probe.DesiredSize.Width;
-        if (single <= 0 || double.IsNaN(single)) single = text.Length * 27 * 0.58;
-        const double maxTextWidth = 900 - 128;
+        if (single <= 0 || double.IsNaN(single)) single = text.Length * OverlayMetrics.FontSize * 0.58;
+        double maxTextWidth = MaxTextWidth();
         if (single <= maxTextWidth)
         {
-            return (Math.Max(120, Math.Ceiling(single) + 128), 120);
+            double nonText = OverlayMetrics.HorizontalPadding
+                + OverlayMetrics.SmallWaveSize
+                + OverlayMetrics.ContentSpacing;
+            return (
+                Math.Max(OverlayMetrics.BaseHeight, Math.Min(OverlayMetrics.MaxWidth, Math.Ceiling(single) + nonText)),
+                OverlayMetrics.BaseHeight);
         }
         probe.TextWrapping = TextWrapping.Wrap;
         probe.MaxWidth = maxTextWidth;
         probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
         double height = probe.DesiredSize.Height;
-        if (height <= 0 || double.IsNaN(height)) height = Math.Ceiling(single / maxTextWidth) * 34;
-        return (900, Math.Min(480, Math.Max(120, Math.Ceiling(height) + 64)));
+        if (height <= 0 || double.IsNaN(height)) height = Math.Ceiling(single / maxTextWidth) * (OverlayMetrics.FontSize + 2);
+        return (
+            OverlayMetrics.MaxWidth,
+            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)));
     }
 
     private (double Width, double Height) MeasureNotice(string text)
     {
-        if (string.IsNullOrEmpty(text)) return (120, 120);
+        if (string.IsNullOrEmpty(text)) return (OverlayMetrics.BaseHeight, OverlayMetrics.BaseHeight);
         var probe = new TextBlock
         {
             Text = text,
             FontFamily = Ui.UiTextFont,
-            FontSize = 17,
+            FontSize = OverlayMetrics.NoticeFontSize,
             FontWeight = new Windows.UI.Text.FontWeight { Weight = 500 },
             TextWrapping = TextWrapping.NoWrap
         };
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         double single = probe.DesiredSize.Width;
-        if (single <= 0 || double.IsNaN(single)) single = text.Length * 17 * 0.55;
-        if (single <= 900 - 80)
+        if (single <= 0 || double.IsNaN(single)) single = text.Length * OverlayMetrics.NoticeFontSize * 0.55;
+        double maxTextWidth = OverlayMetrics.MaxWidth - OverlayMetrics.NoticeHorizontalPadding;
+        if (single <= maxTextWidth)
         {
-            return (Math.Max(120, Math.Ceiling(single) + 80), 120);
+            return (
+                Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(single) + OverlayMetrics.NoticeHorizontalPadding),
+                OverlayMetrics.BaseHeight);
         }
         probe.TextWrapping = TextWrapping.Wrap;
-        probe.MaxWidth = 820;
-        probe.Measure(new Windows.Foundation.Size(820, double.PositiveInfinity));
+        probe.MaxWidth = maxTextWidth;
+        probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
         double height = probe.DesiredSize.Height;
-        if (height <= 0 || double.IsNaN(height)) height = 64;
-        return (900, Math.Min(480, Math.Max(120, Math.Ceiling(height) + 44)));
+        if (height <= 0 || double.IsNaN(height)) height = OverlayMetrics.BaseHeight;
+        return (
+            OverlayMetrics.MaxWidth,
+            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)));
     }
 
     private void AnimateTextFlip()
@@ -367,7 +389,7 @@ public sealed class OverlayWindow : Window
             var animation = new DoubleAnimation
             {
                 To = 0,
-                Duration = new Duration(TimeSpan.FromMilliseconds(210)),
+                Duration = new Duration(TimeSpan.FromMilliseconds(240)),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             };
             Storyboard.SetTarget(animation, projection);
@@ -408,11 +430,14 @@ public sealed class OverlayWindow : Window
         EnsureTimer();
     }
 
+    private bool UseAnimatedWaveform() =>
+        _model.OverlayMode == OverlayMode.Listening || _model.OverlayMode == OverlayMode.Processing;
+
     private void OnTimerTick(object? sender, object e)
     {
         if (_animating)
         {
-            double t = Math.Clamp((DateTime.UtcNow - _animationStarted).TotalMilliseconds / 300.0, 0, 1);
+            double t = Math.Clamp((DateTime.UtcNow - _animationStarted).TotalMilliseconds / 260.0, 0, 1);
             double eased = 1 - Math.Pow(1 - t, 3);
             _currentWidth = _fromWidth + (_targetWidth - _fromWidth) * eased;
             _currentHeight = _fromHeight + (_targetHeight - _fromHeight) * eased;
@@ -425,14 +450,15 @@ public sealed class OverlayWindow : Window
             }
         }
 
-        if (_shown && _model.OverlayMode == OverlayMode.Listening)
+        if (_shown && UseAnimatedWaveform())
         {
             double time = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
-            UpdateWaveform(_waveLarge, 58, true, time);
-            UpdateWaveform(_waveSmall, 30, true, time);
+            double level = _model.OverlayMode == OverlayMode.Processing ? 0.35 : _model.AudioLevel;
+            UpdateWaveform(_waveLarge, OverlayMetrics.LargeWaveSize, true, time, level);
+            UpdateWaveform(_waveSmall, OverlayMetrics.SmallWaveSize, true, time, level);
         }
 
-        if (!_animating && (!_shown || _model.OverlayMode != OverlayMode.Listening))
+        if (!_animating && (!_shown || !UseAnimatedWaveform()))
         {
             _timer.Stop();
         }
@@ -440,10 +466,10 @@ public sealed class OverlayWindow : Window
 
     private static readonly double[] WaveBases = { 0.56, 0.80, 1.0, 0.74, 0.48 };
 
-    private void UpdateWaveform(StackPanel panel, double size, bool active, double time)
+    private static void UpdateWaveform(StackPanel panel, double size, bool active, double time, double levelValue)
     {
         if (panel.Visibility != Visibility.Visible) return;
-        double level = Math.Clamp(_model.AudioLevel, 0, 1);
+        double level = Math.Clamp(levelValue, 0, 1);
         for (int i = 0; i < panel.Children.Count && i < WaveBases.Length; i++)
         {
             if (panel.Children[i] is not Border bar) continue;
@@ -468,21 +494,31 @@ public sealed class OverlayWindow : Window
 
     private void ApplyBounds(double width, double height)
     {
-        var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-        RectInt32 work = display.WorkArea;
-        double dpi = NativeMethods.GetDpiForWindow(_hwnd);
+        IntPtr target = _model.TargetWindow;
+        IntPtr monitor = NativeMethods.MonitorFromWindow(
+            target != IntPtr.Zero ? target : NativeMethods.GetForegroundWindow(),
+            NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var info = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
+        if (!NativeMethods.GetMonitorInfoW(monitor, ref info))
+        {
+            return;
+        }
+        RectInt32 work = new(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right - info.rcWork.Left, info.rcWork.Bottom - info.rcWork.Top);
+        uint dpi = target != IntPtr.Zero ? NativeMethods.GetDpiForWindow(target) : NativeMethods.GetDpiForWindow(_hwnd);
         double scale = dpi > 0 ? dpi / 96.0 : 1.0;
-        int logicalW = Math.Max(120, (int)Math.Round(width));
-        int logicalH = Math.Max(120, (int)Math.Round(height));
+        double workWidth = work.Width / scale;
+        double workHeight = work.Height / scale;
+        double logicalW = OverlayMetrics.ClampWidth(width, workWidth);
+        double logicalH = OverlayMetrics.ClampHeight(height, workHeight);
         int w = Math.Max(1, (int)Math.Round(logicalW * scale));
         int h = Math.Max(1, (int)Math.Round(logicalH * scale));
         int x = work.X + (work.Width - w) / 2;
-        int y = work.Y + work.Height - h - (int)Math.Round(18 * scale);
+        int y = work.Y + work.Height - h - (int)Math.Round(OverlayMetrics.BottomGap * scale);
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
 
-        int logicalRadius = logicalH <= 140 ? logicalH / 2 : 44;
-        int radius = Math.Max(1, (int)Math.Round(logicalRadius * scale));
+        double logicalRadius = logicalH <= OverlayMetrics.BaseHeight * 1.16 ? logicalH / 2 : Math.Min(48 * OverlayMetrics.Scale, logicalH / 2);
         _capsule.CornerRadius = new CornerRadius(logicalRadius);
+        int radius = Math.Max(1, (int)Math.Round(logicalRadius * scale));
         IntPtr region = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
         if (region != IntPtr.Zero)
         {

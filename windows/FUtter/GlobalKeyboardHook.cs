@@ -2,30 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace FUtter;
 
-[Flags]
-public enum ShortcutModifiers
-{
-    None = 0,
-    Control = 1,
-    Alt = 2,
-    Shift = 4,
-    Win = 8
-}
-
-public sealed record WindowsShortcut(string Id, string DisplayName, ShortcutModifiers Modifiers, int? Vk)
-{
-    public static readonly WindowsShortcut Control = new("ctrl", "Ctrl", ShortcutModifiers.Control, null);
-    public static readonly WindowsShortcut Alt = new("alt", "Alt", ShortcutModifiers.Alt, null);
-    public static readonly WindowsShortcut Shift = new("shift", "Shift", ShortcutModifiers.Shift, null);
-    public static readonly WindowsShortcut CtrlShiftSpace = new("ctrl_shift_space", "Ctrl + Shift + Space", ShortcutModifiers.Control | ShortcutModifiers.Shift, 0x20);
-    public static readonly WindowsShortcut AltSpace = new("alt_space", "Alt + Space", ShortcutModifiers.Alt, 0x20);
-
-    public static readonly WindowsShortcut[] All = { Control, Alt, Shift, CtrlShiftSpace, AltSpace };
-
-    public static WindowsShortcut FromId(string? id) =>
-        All.FirstOrDefault(s => s.Id == id) ?? Control;
-}
-
 public sealed class GlobalKeyboardHook : IDisposable
 {
     private readonly NativeMethods.LowLevelKeyboardProc _proc;
@@ -33,6 +9,7 @@ public sealed class GlobalKeyboardHook : IDisposable
     private readonly HashSet<int> _down = new();
     private WindowsShortcut _shortcut = WindowsShortcut.Control;
     private bool _active;
+    private bool _suppressedUntilModifiersReleased;
 
     public event Action? Pressed;
     public event Action? Released;
@@ -47,6 +24,8 @@ public sealed class GlobalKeyboardHook : IDisposable
     {
         _shortcut = shortcut;
         _active = false;
+        _suppressedUntilModifiersReleased = false;
+        _down.Clear();
     }
 
     public bool Install()
@@ -67,6 +46,8 @@ public sealed class GlobalKeyboardHook : IDisposable
             NativeMethods.UnhookWindowsHookEx(_hook);
             _hook = IntPtr.Zero;
         }
+        _down.Clear();
+        _active = false;
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -79,34 +60,46 @@ public sealed class GlobalKeyboardHook : IDisposable
             if (isDown || isUp)
             {
                 var info = Marshal.PtrToStructure<NativeMethods.KBDLLHOOKSTRUCT>(lParam);
-                int vk = (int)info.vkCode;
-                if (isDown) _down.Add(vk); else _down.Remove(vk);
-                Evaluate(isDown ? vk : 0);
+                const uint LLKHF_INJECTED = 0x10;
+                if ((info.flags & LLKHF_INJECTED) == 0)
+                {
+                    int vk = (int)info.vkCode;
+                    if (isDown) _down.Add(vk); else _down.Remove(vk);
+                    Evaluate();
+                }
             }
         }
         return NativeMethods.CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
-    private void Evaluate(int changedVk)
+    private void Evaluate()
     {
         bool pressed;
         if (_shortcut.Vk is int targetVk)
         {
-            bool modifiersMatch = HasModifiers(_shortcut.Modifiers);
-            if (changedVk == targetVk)
-            {
-                pressed = _down.Contains(targetVk) && modifiersMatch;
-            }
-            else
-            {
-                pressed = _down.Contains(targetVk) && modifiersMatch;
-            }
+            pressed = _down.Contains(targetVk) && HasModifiers(_shortcut.Modifiers);
         }
         else
         {
             bool modifiersMatch = HasModifiers(_shortcut.Modifiers);
             bool otherKeyDown = _down.Any(vk => !IsModifierKey(vk));
-            pressed = modifiersMatch && !otherKeyDown;
+            if (!modifiersMatch)
+            {
+                _suppressedUntilModifiersReleased = false;
+                pressed = false;
+            }
+            else if (otherKeyDown)
+            {
+                if (_active)
+                {
+                    _suppressedUntilModifiersReleased = true;
+                }
+                pressed = false;
+            }
+            else
+            {
+                pressed = !_suppressedUntilModifiersReleased;
+            }
         }
 
         if (pressed == _active) return;

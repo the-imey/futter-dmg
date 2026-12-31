@@ -12,6 +12,9 @@ public partial class App : Application
     private TrayIcon? _tray;
     private MainWindow? _main;
     private OnboardingWindow? _onboarding;
+    private Mutex? _instanceMutex;
+    private EventWaitHandle? _showEvent;
+    private CancellationTokenSource? _listenerCts;
 
     public App()
     {
@@ -21,13 +24,27 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Ui.RegisterFonts();
         var dispatcher = DispatcherQueue.GetForCurrentThread();
+        if (!ClaimSingleInstance(dispatcher))
+        {
+            Environment.Exit(0);
+            return;
+        }
+
+        Ui.RegisterFonts();
         Model = new AppModel(dispatcher);
         Model.Bootstrap();
 
         _overlay = new OverlayWindow(Model);
-        _tray = new TrayIcon(_overlay.Hwnd, ShowMain, ShowOnboarding, Quit);
+        _tray = new TrayIcon(
+            _overlay.Hwnd,
+            TipText(),
+            ShowMain,
+            ShowOnboarding,
+            Quit,
+            () => "Language: " + Model.LanguageDisplayName,
+            () => Model.TrayStatus);
+        Model.StateChanged += () => _tray?.UpdateTip(TipText());
         Model.OnboardingCompleted += () =>
         {
             _onboarding?.Close();
@@ -35,10 +52,57 @@ public partial class App : Application
             ShowMain();
         };
 
+        bool background = Environment.GetCommandLineArgs().Contains("--background", StringComparer.OrdinalIgnoreCase);
         if (!Model.OnboardingDone)
         {
             ShowOnboarding();
         }
+        else if (!background)
+        {
+            ShowMain();
+        }
+    }
+
+    private string TipText() => $"FUtter — hold {Model.Shortcut.DisplayName} to dictate";
+
+    private bool ClaimSingleInstance(DispatcherQueue dispatcher)
+    {
+        bool created;
+        _instanceMutex = new Mutex(true, @"Local\FUtterSingleInstance", out created);
+        if (!created)
+        {
+            using var existing = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FUtterShowWindow");
+            existing.Set();
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+            return false;
+        }
+
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FUtterShowWindow");
+        var showEvent = _showEvent;
+        _listenerCts = new CancellationTokenSource();
+        var tokenHandle = _listenerCts.Token.WaitHandle;
+        var thread = new Thread(() =>
+        {
+            while (true)
+            {
+                int index = WaitHandle.WaitAny(new WaitHandle[] { showEvent, tokenHandle });
+                if (index == 0)
+                {
+                    dispatcher.TryEnqueue(ShowMain);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "FUtter single-instance listener"
+        };
+        thread.Start();
+        return true;
     }
 
     public void ShowMain()
@@ -75,6 +139,15 @@ public partial class App : Application
 
     public void Quit()
     {
+        _listenerCts?.Cancel();
+        _showEvent?.Dispose();
+        _showEvent = null;
+        _listenerCts?.Dispose();
+        _listenerCts = null;
+        try { _instanceMutex?.ReleaseMutex(); } catch { }
+        _instanceMutex?.Dispose();
+        _instanceMutex = null;
+
         _tray?.Dispose();
         _tray = null;
         _overlay?.Dispose();

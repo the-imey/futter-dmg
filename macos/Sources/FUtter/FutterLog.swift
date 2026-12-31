@@ -1,19 +1,5 @@
 import AppKit
-import Darwin
 import Foundation
-
-private var crashLogFD: Int32 = -1
-
-private let fatalSignalHandler: @convention(c) (Int32) -> Void = { signalNumber in
-    let message = "FUtter crashed: fatal signal \(signalNumber)\n"
-    if crashLogFD >= 0 {
-        _ = message.withCString { pointer in
-            write(crashLogFD, pointer, strlen(pointer))
-        }
-    }
-    signal(signalNumber, SIG_DFL)
-    _ = raise(signalNumber)
-}
 
 enum FutterLog {
     private static let lock = NSLock()
@@ -30,6 +16,8 @@ enum FutterLog {
     }
 
     static func install() {
+        lock.lock()
+        defer { lock.unlock() }
         guard !installed else { return }
         installed = true
         let fm = FileManager.default
@@ -37,29 +25,23 @@ enum FutterLog {
         if let attributes = try? fm.attributesOfItem(atPath: fileURL.path),
            let size = attributes[.size] as? NSNumber,
            size.intValue > 1_000_000 {
-            try? fm.removeItem(at: fileURL)
-        }
-        crashLogFD = open(fileURL.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
-
-        NSSetUncaughtExceptionHandler { exception in
-            let symbols = exception.callStackSymbols.joined(separator: "\n")
-            FutterLog.write("Uncaught exception \(exception.name.rawValue): \(exception.reason ?? "unknown")\n\(symbols)")
-        }
-        for sig in [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS] {
-            signal(sig, fatalSignalHandler)
+            let old = directoryURL.appendingPathComponent("futter.previous.log")
+            try? fm.removeItem(at: old)
+            try? fm.moveItem(at: fileURL, to: old)
         }
     }
 
     static func write(_ message: String, echo: Bool = false) {
+        lock.lock()
+        defer { lock.unlock() }
         let line = "\(formatter.string(from: Date())) \(message)\n"
         if echo, let data = line.data(using: .utf8) {
             FileHandle.standardError.write(data)
         }
         guard let data = line.data(using: .utf8) else { return }
-        lock.lock()
-        defer { lock.unlock() }
         let fm = FileManager.default
         if !fm.fileExists(atPath: fileURL.path) {
+            try? fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
             fm.createFile(atPath: fileURL.path, contents: nil)
         }
         if let handle = try? FileHandle(forWritingTo: fileURL) {
@@ -67,5 +49,44 @@ enum FutterLog {
             _ = try? handle.seekToEnd()
             _ = try? handle.write(contentsOf: data)
         }
+    }
+
+    /// Recent app log plus the newest macOS crash report. Kept deliberately
+    /// small so it can be pasted into a bug report from the menu bar.
+    static func diagnosticsText() -> String {
+        var parts: [String] = []
+        lock.lock()
+        let logText = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
+        lock.unlock()
+        let logLines = logText.split(separator: "\n", omittingEmptySubsequences: false).suffix(300)
+        parts.append("FUtter diagnostics\n\nLast log:\n" + logLines.joined(separator: "\n"))
+
+        let reports = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        if let files = try? FileManager.default.contentsOfDirectory(
+            at: reports,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) {
+            let latest = files
+                .filter { $0.lastPathComponent.hasPrefix("FUtter") && $0.pathExtension == "ips" }
+                .sorted { lhs, rhs in
+                    let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    return left > right
+                }
+                .first
+            if let latest, let crash = try? String(contentsOf: latest, encoding: .utf8) {
+                parts.append("\nLatest crash report: \(latest.lastPathComponent)\n" + crash.suffix(6000))
+            } else {
+                parts.append("\nNo FUtter crash report was found in DiagnosticReports.")
+            }
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    static func copyDiagnostics() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(diagnosticsText(), forType: .string)
     }
 }

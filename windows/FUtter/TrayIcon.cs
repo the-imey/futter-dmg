@@ -8,21 +8,51 @@ public sealed class TrayIcon : IDisposable
     private readonly Action _onOpen;
     private readonly Action _onSetup;
     private readonly Action _onQuit;
+    private readonly Func<string>? _getLanguage;
+    private readonly Func<string>? _getState;
     private readonly NativeMethods.SUBCLASSPROC _subclassProc;
     private IntPtr _icon;
     private bool _ownsIcon;
     private bool _added;
+    private string _tip;
 
-    public TrayIcon(IntPtr hwnd, Action onOpen, Action onSetup, Action onQuit)
+    public TrayIcon(
+        IntPtr hwnd,
+        string tip,
+        Action onOpen,
+        Action onSetup,
+        Action onQuit,
+        Func<string>? getLanguage = null,
+        Func<string>? getState = null)
     {
         _hwnd = hwnd;
+        _tip = tip;
         _onOpen = onOpen;
         _onSetup = onSetup;
         _onQuit = onQuit;
+        _getLanguage = getLanguage;
+        _getState = getState;
         _subclassProc = SubclassProc;
 
         NativeMethods.SetWindowSubclass(_hwnd, _subclassProc, (UIntPtr)17, IntPtr.Zero);
         AddIcon();
+    }
+
+    public void UpdateTip(string tip)
+    {
+        _tip = tip;
+        if (!_added) return;
+        var data = new NativeMethods.NOTIFYICONDATA
+        {
+            cbSize = Marshal.SizeOf<NativeMethods.NOTIFYICONDATA>(),
+            hWnd = _hwnd,
+            uID = 1,
+            uFlags = NativeMethods.NIF_TIP,
+            szTip = tip,
+            szInfo = "",
+            szInfoTitle = ""
+        };
+        NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_MODIFY, ref data);
     }
 
     private void AddIcon()
@@ -56,7 +86,7 @@ public sealed class TrayIcon : IDisposable
             uFlags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP,
             uCallbackMessage = NativeMethods.WM_APP_TRAY,
             hIcon = _icon,
-            szTip = "FUtter — hold Ctrl to dictate",
+            szTip = _tip,
             szInfo = "",
             szInfoTitle = ""
         };
@@ -91,6 +121,18 @@ public sealed class TrayIcon : IDisposable
             NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING, (UIntPtr)1, "Open FUtter");
             NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING, (UIntPtr)2, "Setup…");
             NativeMethods.AppendMenuW(menu, NativeMethods.MF_SEPARATOR, UIntPtr.Zero, null);
+            if (_getLanguage is not null)
+            {
+                NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED, UIntPtr.Zero, "Language: " + _getLanguage());
+            }
+            if (_getState is not null)
+            {
+                NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED, UIntPtr.Zero, _getState());
+            }
+            if (_getLanguage is not null || _getState is not null)
+            {
+                NativeMethods.AppendMenuW(menu, NativeMethods.MF_SEPARATOR, UIntPtr.Zero, null);
+            }
             NativeMethods.AppendMenuW(menu, NativeMethods.MF_STRING, (UIntPtr)3, "Quit FUtter");
             NativeMethods.GetCursorPos(out var point);
             NativeMethods.SetForegroundWindow(_hwnd);

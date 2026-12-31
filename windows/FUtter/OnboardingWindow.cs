@@ -25,13 +25,14 @@ public sealed class OnboardingWindow : Window
     {
         _model = model;
         Title = "Welcome to FUtter";
-        SystemBackdrop = new MicaBackdrop();
+        SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _root = new Grid
         {
             Padding = new Thickness(34, 22, 34, 26),
             RowSpacing = 14
         };
+        Ui.PrepareLightRoot(_root);
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -42,12 +43,9 @@ public sealed class OnboardingWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var brand = Ui.Row(11);
-        brand.Children.Add(Ui.BrandMark(36));
-        var brandText = Ui.Column(0);
-        brandText.Children.Add(Ui.Text("FUtter", 18, 700, Ui.Ink, false, Ui.UiFont));
-        brandText.Children.Add(Ui.Text("Offline dictation", 12, 500, Ui.InkSoft));
-        brand.Children.Add(brandText);
+        var brand = Ui.Column(0);
+        brand.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
+        brand.Children.Add(Ui.Text("Offline dictation", 12, 500, Ui.InkSoft));
         Grid.SetColumn(brand, 0);
         header.Children.Add(brand);
 
@@ -107,9 +105,7 @@ public sealed class OnboardingWindow : Window
             _model.EngineReady,
             _model.EngineError ?? "",
             _model.Shortcut.Id,
-            _model.Permissions.Microphone,
-            _model.Permissions.Keyboard,
-            _model.Permissions.Paste);
+            _model.Permissions.Microphone);
     }
 
     private void OnModelChanged()
@@ -153,27 +149,12 @@ public sealed class OnboardingWindow : Window
         var content = Ui.Column(18);
         content.Children.Add(StepHeader(
             "Choose your dictation language",
-            "Persian and English are the recommended choices. Open the dropdown to pick any other language from the official tinyasr models. Download starts only after you press Download."));
+            "Persian and English appear first. Pick any other language from the same list. Download starts only after you press Download."));
 
-        var primaries = _model.Catalog?.PrimaryLanguages.ToList() ?? new();
-        var cards = new Grid { ColumnSpacing = 14 };
-        cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int i = 0; i < primaries.Count && i < 2; i++)
-        {
-            var language = primaries[i];
-            var card = LanguageCard(language, _model.LanguageCode == language.Code);
-            Grid.SetColumn(card, i);
-            cards.Children.Add(card);
-        }
-        content.Children.Add(cards);
-
-        var moreLabel = Ui.Text("More languages", 12, 600, Ui.InkSoft);
-        content.Children.Add(moreLabel);
         _updatingLanguage = true;
         var combo = new ComboBox
         {
-            Width = 360,
+            Width = 430,
             HorizontalAlignment = HorizontalAlignment.Left,
             ItemsSource = _languageList.Select(l => $"{l.Name} — {l.NativeName}").ToList(),
             SelectedIndex = _languageList.FindIndex(l => l.Code == _model.LanguageCode)
@@ -198,7 +179,7 @@ public sealed class OnboardingWindow : Window
             left.Children.Add(Ui.Text($"{pack.Size.FileSize()} download · works offline afterwards", 12, 500, Ui.InkSoft, true));
             if (!string.IsNullOrEmpty(_model.EngineError) && _model.SelectedPackInstalled)
             {
-                left.Children.Add(Ui.Text(_model.EngineError!, 12, 500, new SolidColorBrush(Windows.UI.Color.FromArgb(230, 150, 30, 30)), true));
+                left.Children.Add(Ui.Text(_model.EngineError!, 12, 500, Ui.Error, true));
             }
 
             var cardGrid = new Grid { ColumnSpacing = 14 };
@@ -339,24 +320,10 @@ public sealed class OnboardingWindow : Window
                 Ui.SecondaryButton("Open Settings", (_, _) => _model.OpenMicrophoneSettings(), true)
             }));
 
-        content.Children.Add(PermissionCard(
-            "\uE765",
-            "Global shortcut",
-            "FUtter listens for the hold-to-talk shortcut with a local keyboard hook. Windows does not require a separate permission.",
-            _model.Permissions.Keyboard,
-            new List<UIElement>()));
-
-        content.Children.Add(PermissionCard(
-            "\uE77F",
-            "Paste into other apps",
-            "FUtter copies the finished text, then sends Ctrl+V to the app that had focus when you started speaking. Without a text field, the text stays on the clipboard.",
-            _model.Permissions.Paste,
-            new List<UIElement>()));
-
         content.Children.Add(Ui.Text(
-            _model.Permissions.AllGranted
-                ? "Everything is ready. FUtter can now run from the system tray."
-                : "Some items still need attention. You can finish now and enable them later in Settings.",
+            _model.Permissions.Microphone
+                ? "The microphone is ready. FUtter can run from the system tray and use the shortcut without another system permission."
+                : "Test the microphone now, or finish and enable it later in Settings. No other permission is required on Windows.",
             12, 500, Ui.InkSoft, true));
         return content;
     }

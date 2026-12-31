@@ -12,6 +12,7 @@ public enum OverlayMode
 {
     Hidden,
     Listening,
+    Processing,
     Copied
 }
 
@@ -42,9 +43,7 @@ public sealed class DisplayWord
 public sealed class PermissionState
 {
     public bool Microphone { get; set; }
-    public bool Keyboard { get; set; }
-    public bool Paste { get; set; } = true;
-    public bool AllGranted => Microphone && Keyboard && Paste;
+    public bool AllGranted => Microphone;
 }
 
 public sealed class AppModel
@@ -66,6 +65,13 @@ public sealed class AppModel
     private CancellationTokenSource? _hideCts;
     private CancellationTokenSource? _downloadCts;
     private DateTime _lastProgressNotify = DateTime.MinValue;
+    private bool _microphoneVerified;
+
+    public IntPtr TargetWindow => _targetWindow;
+    public string LanguageDisplayName => SelectedLanguage?.Name ?? _settings.LanguageCode;
+    public string TrayStatus => SelectedLanguageReady
+        ? "Model ready offline"
+        : (ActiveDownloadPack is not null ? "Downloading model…" : "Model not downloaded");
 
     public event Action? StateChanged;
     public event Action? OnboardingCompleted;
@@ -151,13 +157,9 @@ public sealed class AppModel
 
     public void RefreshPermissions()
     {
-        bool mic = _audio.IsSupported;
-        bool keyboard = _hook.IsInstalled;
         Permissions = new PermissionState
         {
-            Microphone = Permissions.Microphone || mic,
-            Keyboard = keyboard,
-            Paste = true
+            Microphone = _microphoneVerified && _audio.IsSupported
         };
         Notify();
     }
@@ -172,10 +174,12 @@ public sealed class AppModel
             probe.Stop();
             probe.Dispose();
             Permissions.Microphone = true;
+            _microphoneVerified = true;
         }
         catch
         {
             Permissions.Microphone = false;
+            _microphoneVerified = false;
         }
         Notify();
     }
@@ -470,23 +474,26 @@ public sealed class AppModel
     private async Task DownloadFileAsync(string file, string sha256, string outputPath, double from, double to, CancellationToken token)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        var archive = outputPath + ".part";
-        var candidates = new List<string>();
-        if (Catalog is not null)
-        {
-            if (!string.IsNullOrEmpty(Catalog.GithubBase)) candidates.Add(Catalog.GithubBase + file);
-            if (!string.IsNullOrEmpty(Catalog.HuggingFaceBase)) candidates.Add(Catalog.HuggingFaceBase + file);
-        }
+        var candidates = DownloadSources.Candidates(
+            Catalog?.GithubBase,
+            Catalog?.HuggingFaceBase,
+            file,
+            sha256);
 
         string? lastError = null;
-        foreach (var url in candidates)
+        foreach (var source in candidates)
         {
             token.ThrowIfCancellationRequested();
+            // Keep a separate partial file per host: GitHub and Hugging Face
+            // gzip bytes differ, so resuming one with the other's byte range
+            // would corrupt the archive.
+            var hostSuffix = source.Name == "GitHub" ? "github" : "hf";
+            var archive = outputPath + "." + hostSuffix + ".part";
             try
             {
                 ActiveDownloadStage = $"Downloading {file}";
                 Notify();
-                await DownloadWithResumeAsync(url, archive, fraction =>
+                await DownloadWithResumeAsync(source.Url, archive, fraction =>
                 {
                     ActiveDownloadProgress = from + (to - from) * Math.Clamp(fraction, 0, 1);
                     NotifyThrottled();
@@ -496,7 +503,8 @@ public sealed class AppModel
                 ActiveDownloadProgress = Math.Max(ActiveDownloadProgress, to);
                 Notify();
 
-                var result = await Task.Run(() => FutterCore.PrepareAsset(archive, outputPath, sha256), token);
+                string expectedSha = source.Sha256;
+                var result = await Task.Run(() => FutterCore.PrepareAsset(archive, outputPath, expectedSha), token);
                 if (!result.Ok)
                 {
                     if (File.Exists(archive)) File.Delete(archive);
@@ -512,11 +520,6 @@ public sealed class AppModel
             catch (Exception ex)
             {
                 lastError = ex.Message;
-                if (ex.Message.Contains("checksum", StringComparison.OrdinalIgnoreCase) ||
-                    ex.Message.Contains("decompress", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (File.Exists(archive)) File.Delete(archive);
-                }
             }
         }
         throw new InvalidOperationException(lastError ?? "Download failed. Check your connection and try again.");
@@ -689,14 +692,9 @@ public sealed class AppModel
 
     private void HotkeyPressed(IntPtr target)
     {
-        if (IsRecording) return;
+        if (IsRecording || OverlayMode == OverlayMode.Processing) return;
         if (IsOwnWindow(target))
         {
-            return;
-        }
-        if (!Permissions.Microphone)
-        {
-            ShowNotice("Microphone access is needed");
             return;
         }
         if (SelectedLanguage is not { } language || SelectedPack is not { } pack ||
@@ -727,14 +725,22 @@ public sealed class AppModel
         try
         {
             _audio.Start();
+            _microphoneVerified = true;
+            if (!Permissions.Microphone)
+            {
+                Permissions.Microphone = true;
+                Notify();
+            }
         }
         catch (Exception ex)
         {
             IsRecording = false;
+            _microphoneVerified = false;
+            Permissions.Microphone = false;
             OverlayMode = OverlayMode.Hidden;
-            OverlayNotice = ex.Message;
+            OverlayNotice = "Microphone unavailable. Check Windows Privacy › Microphone.";
             Notify();
-            ScheduleHide(1.8);
+            ScheduleHide(2.8);
         }
     }
 
@@ -744,6 +750,9 @@ public sealed class AppModel
         IsRecording = false;
         _audio.Stop();
         AudioLevel = 0;
+        OverlayMode = OverlayMode.Processing;
+        OverlayNotice = null;
+        LiveWords = new();
         Notify();
         _speech.Finish(() => PostToUi(FinalizeUtterance));
     }
@@ -776,12 +785,15 @@ public sealed class AppModel
 
         SetClipboardText(text);
         var target = _targetWindow;
-        if (target != IntPtr.Zero && NativeMethods.GetForegroundWindow() == target)
+        if (target != IntPtr.Zero
+            && string.Equals(NativeMethods.GetForegroundWindow(), target)
+            && NativeMethods.HasKeyboardFocusInSameProcess(target))
         {
             _ = Task.Run(async () =>
             {
                 await Task.Delay(100);
-                if (NativeMethods.GetForegroundWindow() == target)
+                if (NativeMethods.GetForegroundWindow() == target
+                    && NativeMethods.HasKeyboardFocusInSameProcess(target))
                 {
                     PostToUi(PasteFromClipboard);
                 }

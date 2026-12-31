@@ -27,7 +27,7 @@ jobs:
     name: macOS universal build
     runs-on: macos-15-intel
     env:
-      FUTTER_VERSION: 0.1.2
+      FUTTER_VERSION: 0.1.3
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -42,15 +42,15 @@ jobs:
         with:
           name: FUtter-macOS-universal
           path: |
-            dist/FUtter-0.1.2-universal.dmg
-            dist/FUtter-0.1.2-universal.zip
+            dist/FUtter-0.1.3-universal.dmg
+            dist/FUtter-0.1.3-universal.zip
           if-no-files-found: error
 
   windows:
     name: Windows 11 x64 build
     runs-on: windows-latest
     env:
-      FUTTER_VERSION: 0.1.0
+      FUTTER_VERSION: 0.1.1
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -60,18 +60,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Test Windows logic
+        run: dotnet run --project windows/FUtter.Tests/FUtter.Tests.csproj -c Release
       - name: Build WinUI 3 app
         shell: pwsh
         run: ./scripts/build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: FUtter-Windows-x64
-          path: dist/FUtter-0.1.0-win-x64.zip
+          path: dist/FUtter-0.1.1-win-x64.zip
           if-no-files-found: error
 
   release:
-    name: Publish macOS test build
-    needs: [macos]
+    name: Publish FUtter test build
+    needs: [macos, windows]
     if: github.repository == 'the-imey/futter-dmg' && github.event_name == 'push' && github.ref == 'refs/heads/native-desktop'
     runs-on: ubuntu-latest
     permissions:
@@ -81,20 +83,25 @@ jobs:
         with:
           name: FUtter-macOS-universal
           path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: FUtter-Windows-x64
+          path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-3
+          tag_name: mac-test-build-4
           target_commitish: ${{ github.sha }}
-          name: FUtter macOS test build 0.1.2
+          name: FUtter test build 0.1.3
           prerelease: true
           body: |
-            FUtter for macOS (universal: Apple Silicon and Intel).
+            FUtter for macOS (universal: Apple Silicon and Intel) and Windows 11 x64.
 
-            The app is ad-hoc signed and not notarised. Open the DMG and run `Install FUtter.command` (recommended), or drag the app to Applications. If you open FUtter from Downloads or the DMG, it now copies itself to Applications and reopens there automatically. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
+            macOS is ad-hoc signed and not notarised. Open the DMG and run `Install FUtter.command` (recommended), or drag the app to Applications. Opening FUtter from Downloads or the DMG copies it atomically to Applications and reopens there. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 
-            The floating overlay is now one quarter of the previous size. Shortcut recording skips reserved macOS combinations, and diagnostics are written to `~/Library/Logs/FUtter/futter.log`.
+            The Mac shortcut no longer uses an event tap: modifier shortcuts use passive event monitors and key combinations use a system hotkey, so reserved or previously saved unsafe shortcuts cannot close the app. Long utterances use bidi-correct Core Text rendering. Both platforms now use a 30/225/120 overlay, keep download progress visible across every window, and use the light neutral glass design without an in-app logo.
 
-            The model files are downloaded from the official tinyasr repository after you press Download in the app.
+            Windows captures the microphone's native format and resamples to 16 kHz, uses host-specific download checksums, forces the light theme, and runs as a single tray instance. The model files are downloaded only after you press Download.
           files: |
-            artifacts/FUtter-0.1.2-universal.dmg
-            artifacts/FUtter-0.1.2-universal.zip
+            artifacts/FUtter-0.1.3-universal.dmg
+            artifacts/FUtter-0.1.3-universal.zip
+            artifacts/FUtter-0.1.1-win-x64.zip

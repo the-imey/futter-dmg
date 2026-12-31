@@ -77,6 +77,9 @@ pub fn prepare_asset(
             .map_err(|e| format!("cannot decompress {}: {e}", archive_path.display()))?;
         out.flush()
             .map_err(|e| format!("cannot flush {}: {e}", temporary.display()))?;
+        if written == 0 {
+            return Err(format!("decompressed asset is empty: {}", archive_path.display()));
+        }
         out.sync_all().ok();
         drop(out);
         if let Err(first_error) = fs::rename(&temporary, output_path) {
@@ -155,6 +158,15 @@ mod tests {
         let corrupt = dir.join("corrupt.tzf.gz");
         fs::write(&corrupt, b"not a gzip stream").unwrap();
         assert!(prepare_asset(&corrupt, &dir.join("corrupt.tzf"), "").is_err());
+
+        let empty = dir.join("empty.tzf.gz");
+        {
+            let file = File::create(&empty).unwrap();
+            let encoder = GzEncoder::new(file, Compression::default());
+            encoder.finish().unwrap();
+        }
+        assert!(prepare_asset(&empty, &dir.join("empty.tzf"), "").is_err());
+        assert!(!dir.join("empty.tzf").exists());
         let _ = fs::remove_dir_all(dir);
     }
 }

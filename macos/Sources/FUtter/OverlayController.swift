@@ -110,18 +110,58 @@ final class OverlayController {
             notice: model.overlayNotice,
             words: model.liveWords,
             languageCode: model.settings.languageCode,
-            isRTL: model.overlayIsRTL
+            isRTL: model.overlayIsRTL,
+            targetPID: model.overlayTargetPID
         )
         overlayView.apply(snapshot: snapshot)
         applySize(targetSize, on: screen, animated: animated)
     }
 
     private func targetScreen() -> NSScreen? {
+        if let pid = model?.overlayTargetPID, let screen = screenForProcess(pid) {
+            return screen
+        }
         let mouse = NSEvent.mouseLocation
         if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) {
             return screen
         }
         return NSScreen.main ?? NSScreen.screens.first
+    }
+
+    /// The cursor may be on another display; place the overlay on the display
+    /// containing the app that was focused when dictation started.
+    private func screenForProcess(_ pid: pid_t) -> NSScreen? {
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else {
+            return nil
+        }
+        let primaryHeight = NSScreen.screens.first(where: { $0.frame.origin == .zero })?.frame.height
+            ?? NSScreen.main?.frame.height
+            ?? 0
+        for window in windows {
+            guard let owner = window[kCGWindowOwnerPID as String] as? NSNumber,
+                  owner.int32Value == pid,
+                  let layer = window[kCGWindowLayer as String] as? NSNumber,
+                  layer.intValue == 0,
+                  let boundsDictionary = window[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary),
+                  bounds.width > 80,
+                  bounds.height > 60 else {
+                continue
+            }
+            let cocoaRect = CGRect(
+                x: bounds.minX,
+                y: primaryHeight - bounds.maxY,
+                width: bounds.width,
+                height: bounds.height
+            )
+            if let screen = NSScreen.screens.first(where: { $0.frame.intersects(cocoaRect) }) {
+                return screen
+            }
+        }
+        return nil
     }
 
     private func targetFrame(for size: NSSize, on screen: NSScreen) -> NSRect {

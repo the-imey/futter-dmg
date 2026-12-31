@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${FUTTER_VERSION:-0.1.2}"
+VERSION="${FUTTER_VERSION:-0.1.3}"
 ARM_TARGET="aarch64-apple-darwin"
 X64_TARGET="x86_64-apple-darwin"
 DIST="$ROOT/dist"
@@ -149,10 +149,20 @@ if [ "$SELFTEST_STATUS" -ne 0 ]; then
     sed -n '1,120p' "$HOME/Library/Logs/FUtter/futter.log" 2>/dev/null || true
     exit 1
 fi
-if ! grep -Eq "FUtter selftest: visible=true width=[0-9.]+ height=30\.0" "$SELFTEST_LOG"; then
-    echo "Overlay selftest: quarter-size overlay geometry was not reported" >&2
+if ! grep -Eq "FUtter selftest: visible=true width=[0-9.]+ height=30\.0 initial=true expanded=true shrunk=true" "$SELFTEST_LOG"; then
+    echo "Overlay selftest: quarter-size geometry or release shrink was not reported" >&2
     exit 1
 fi
+
+echo "Testing shortcut validation and migration rules"
+"$CONTENTS/MacOS/FUtter" --no-self-install --shortcut-selftest >"$DIST/shortcut-selftest.log" 2>&1
+cat "$DIST/shortcut-selftest.log"
+grep -q "FUtter shortcut selftest: ok" "$DIST/shortcut-selftest.log"
+
+echo "Testing atomic self-install in a temporary destination"
+"$CONTENTS/MacOS/FUtter" --self-install-selftest >"$DIST/install-selftest.log" 2>&1
+cat "$DIST/install-selftest.log"
+grep -q "FUtter self-install selftest: ok" "$DIST/install-selftest.log"
 
 HELPER_NAME="Install FUtter.command"
 HELPER_CONTENT='#!/bin/bash
@@ -173,10 +183,22 @@ if [ ! -w "$DEST_DIR" ]; then
     mkdir -p "$DEST_DIR" || fail "cannot create $DEST_DIR"
 fi
 DEST="$DEST_DIR/FUtter.app"
+STAGE="$DEST_DIR/.FUtter.installing.$$"
+BACKUP="$DEST_DIR/.FUtter.backup.$$"
 pkill -x FUtter 2>/dev/null || true
 sleep 1
-rm -rf "$DEST" || fail "cannot replace $DEST"
-cp -R "$HERE/FUtter.app" "$DEST" || fail "cannot copy FUtter.app to $DEST"
+ditto "$HERE/FUtter.app" "$STAGE" || fail "cannot stage FUtter.app in $DEST_DIR"
+codesign --verify --deep --strict "$STAGE" || { rm -rf "$STAGE"; fail "copied app failed signature verification"; }
+if [ -e "$DEST" ]; then
+    rm -rf "$BACKUP"
+    mv "$DEST" "$BACKUP" || { rm -rf "$STAGE"; fail "cannot move the old app aside"; }
+fi
+if ! mv "$STAGE" "$DEST"; then
+    [ -e "$BACKUP" ] && mv "$BACKUP" "$DEST"
+    rm -rf "$STAGE"
+    fail "cannot install staged FUtter.app"
+fi
+rm -rf "$BACKUP"
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 xattr -cr "$DEST" 2>/dev/null || true
 echo "Installed to $DEST"

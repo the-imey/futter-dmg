@@ -31,6 +31,7 @@ struct OverlaySnapshot {
     let words: [DisplayWord]
     let languageCode: String
     let isRTL: Bool
+    let targetPID: pid_t?
 }
 
 struct OverlayWordPlacement {
@@ -166,18 +167,42 @@ extension OverlayMetrics {
             return (baseHeight, baseHeight)
         }
         let font = liveFont(languageCode: languageCode)
-        let layout = layoutWords(
-            words,
-            maxTextWidth: maxTextWidth(),
+        let text = OverlayTextLayoutEngine.joined(words)
+        let layout = OverlayTextLayoutEngine.measure(
+            text: text,
             font: font,
-            isRTL: isRTL(languageCode: languageCode)
+            isRTL: isRTL(languageCode: languageCode),
+            maxWidth: maxTextWidth()
         )
-        let textWidth = ceil(layout.size.width)
-        let textHeight = ceil(layout.size.height)
+        let textWidth = ceil(layout.width)
+        let textHeight = ceil(layout.height)
         let nonTextWidth = horizontalPadding + smallWaveSize + contentSpacing
         let width = max(baseHeight, min(maxWidth, textWidth + nonTextWidth))
         let height = max(baseHeight, min(maxHeight, textHeight + verticalPadding))
         return (width, height)
+    }
+
+    /// Keeps the newest words visible when a very long utterance reaches the
+    /// maximum height instead of drawing text outside the capsule.
+    static func fittingWords(_ words: [DisplayWord], languageCode: String) -> [DisplayWord] {
+        guard !words.isEmpty else { return words }
+        let font = liveFont(languageCode: languageCode)
+        let rtl = isRTL(languageCode: languageCode)
+        let limit = maxHeight - verticalPadding
+        var start = 0
+        while start < words.count - 1 {
+            let candidate = Array(words[start...])
+            let text = OverlayTextLayoutEngine.joined(candidate)
+            let size = OverlayTextLayoutEngine.measure(
+                text: text,
+                font: font,
+                isRTL: rtl,
+                maxWidth: maxTextWidth()
+            )
+            if size.height <= limit { return candidate }
+            start += 1
+        }
+        return Array(words.suffix(1))
     }
 
     static func capsuleSizeForNotice(_ notice: String) -> (width: CGFloat, height: CGFloat) {

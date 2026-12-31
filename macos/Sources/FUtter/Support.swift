@@ -43,43 +43,61 @@ struct ShortcutConfig: Codable, Equatable {
 
     var isModifierOnly: Bool { keyCode == nil }
 
-    /// Returns a message when the combination is owned by macOS or the active
-    /// app's menus, so holding it would close windows, quit apps or open system UI.
+    /// Returns a message when a combination cannot be used safely as a
+    /// push-to-talk key. Command combinations reach app menus and can close or
+    /// quit windows, and holding a modifier alone must not be an empty shortcut.
     static func reservedMessage(modifiers: UInt, keyCode: UInt16?) -> String? {
-        guard let keyCode else { return nil }
         let command = modifiers & commandBit != 0
         let option = modifiers & optionBit != 0
         let control = modifiers & controlBit != 0
         let shift = modifiers & shiftBit != 0
 
-        var reason: String?
-        if command {
-            switch keyCode {
-            case 12: reason = "⌘Q quits the active app"
-            case 13: reason = "⌘W closes the active window"
-            case 4: reason = "⌘H hides the active app"
-            case 46: reason = "⌘M minimizes the active window"
-            case 48: reason = "⌘Tab switches between apps"
-            case 49: reason = "⌘Space opens Spotlight"
-            case 50: reason = "⌘` cycles windows"
-            case 20, 21, 23:
-                if shift {
-                    reason = "⌘⇧3/4/5 takes a screenshot"
-                }
-            case 53:
-                if option {
-                    reason = "⌥⌘Esc opens Force Quit"
-                }
-            default:
-                break
+        if let keyCode {
+            let functionKey = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90].contains(keyCode)
+            if modifiers == 0 && !functionKey {
+                return "Hold a modifier (⌥, ⌃, ⇧) with a key, or press a function key alone."
             }
+            if command {
+                switch keyCode {
+                case 12: return "⌘Q quits the active app. Pick another shortcut."
+                case 13: return "⌘W closes the active window. Pick another shortcut."
+                case 4: return "⌘H hides the active app. Pick another shortcut."
+                case 46: return "⌘M minimizes the active window. Pick another shortcut."
+                case 48: return "⌘Tab switches between apps. Pick another shortcut."
+                case 49: return "⌘Space opens Spotlight. Pick another shortcut."
+                case 50: return "⌘` cycles windows. Pick another shortcut."
+                case 20, 21, 23:
+                    if shift { return "⌘⇧3/4/5 takes a screenshot. Pick another shortcut." }
+                case 53:
+                    if option { return "⌥⌘Esc opens Force Quit. Pick another shortcut." }
+                default:
+                    break
+                }
+                return "Combinations containing ⌘ can trigger macOS or app menus. Use Option, Control or Shift instead."
+            }
+            if control && !option && !shift && [123, 124, 125, 126].contains(keyCode) {
+                return "Control-arrow switches Spaces or Mission Control. Pick another shortcut."
+            }
+            if keyCode == 49 && control && shift {
+                return "⌃⇧Space can switch input sources. Pick another shortcut."
+            }
+            return nil
         }
-        if reason == nil && control && !command && !option && [123, 124, 125, 126].contains(keyCode) {
-            reason = "Control-arrow switches Spaces or Mission Control"
+
+        if modifiers == 0 {
+            return "Press a modifier key or a function key to record a shortcut."
         }
-        guard let reason else { return nil }
-        return "\(reason). Pick another shortcut."
+        if command {
+            return "Command alone can trigger menu shortcuts while held. Use ⌥ Option, ⌃ Control or ⇧ Shift."
+        }
+        return nil
     }
+
+    var validationMessage: String? {
+        ShortcutConfig.reservedMessage(modifiers: modifiers, keyCode: keyCode)
+    }
+
+    var isSafe: Bool { validationMessage == nil }
 }
 
 final class ShortcutFlags {

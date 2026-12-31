@@ -11,6 +11,7 @@ import ServiceManagement
 enum OverlayMode {
     case idle
     case listening
+    case processing
     case copied
 }
 
@@ -54,6 +55,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     weak var overlayController: OverlayController?
     var onOnboardingFinished: (() -> Void)?
+    private(set) var overlayTargetPID: pid_t?
 
     // MARK: Private state
 
@@ -136,6 +138,11 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         audio.onLevel = { [weak self] level in
             self?.publishAudioLevel(level)
         }
+        audio.onInterruption = { [weak self] message in
+            guard let self, self.isRecording else { return }
+            FutterLog.write("audio interrupted: \(message)")
+            self.hotkeyReleased()
+        }
 
         hotkey.update(shortcut: settings.shortcut)
         hotkey.onPress = { [weak self] in self?.hotkeyPressed() }
@@ -213,6 +220,11 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         } else {
             settings = AppSettings()
         }
+        if let reason = settings.shortcut.validationMessage {
+            FutterLog.write("settings: replacing unsafe saved shortcut (\(reason))")
+            settings.shortcut = .optionDefault
+            saveSettings()
+        }
     }
 
     private func saveSettings() {
@@ -222,6 +234,9 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func setShortcut(_ shortcut: ShortcutConfig) {
+        if isRecording {
+            hotkeyReleased()
+        }
         settings.shortcut = shortcut
         saveSettings()
         hotkey.update(shortcut: shortcut)
@@ -623,6 +638,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         finalText = ""
         overlayNotice = nil
         targetApplication = NSWorkspace.shared.frontmostApplication
+        overlayTargetPID = targetApplication?.processIdentifier
         targetEditable = FocusInspector.isEditableFocusedElement()
         recordingStartedAt = Date()
         isRecording = true
@@ -649,6 +665,12 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         isRecording = false
         audio.stop()
         audioLevel = 0
+        // Shrink back to the circle immediately; transcription can take a
+        // moment after the microphone has stopped.
+        overlayMode = .processing
+        overlayNotice = nil
+        liveWords = []
+        updateCapsuleSize()
         speech.finish { [weak self] in
             self?.finalizeUtterance()
         }
@@ -753,7 +775,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     func updateCapsuleSize() {
         let size: (width: CGFloat, height: CGFloat)
-        if overlayMode == .copied {
+        if overlayMode == .copied || overlayMode == .processing {
             size = (OverlayMetrics.baseHeight, OverlayMetrics.baseHeight)
         } else if liveWords.isEmpty {
             if let notice = overlayNotice, !notice.isEmpty {

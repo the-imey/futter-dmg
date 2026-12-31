@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = if ($env:FUTTER_VERSION) { $env:FUTTER_VERSION } else { "0.1.0" }
+$Version = if ($env:FUTTER_VERSION) { $env:FUTTER_VERSION } else { "0.1.1" }
 $Dist = Join-Path $Root "dist"
 $Project = Join-Path $Root "windows\FUtter\FUtter.csproj"
 $PublishDir = Join-Path $Dist "win-x64"
@@ -23,7 +23,7 @@ $iconScript | python -
 Write-Host "Publishing WinUI 3 app"
 if (Test-Path $PublishDir) { Remove-Item -Recurse -Force $PublishDir }
 New-Item -ItemType Directory -Force -Path $PublishDir | Out-Null
-dotnet publish $Project -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -o $PublishDir
+dotnet publish $Project -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -p:Version=$Version -o $PublishDir
 if ($LASTEXITCODE -ne 0) {
     Write-Host "dotnet publish failed ($LASTEXITCODE); XAML compiler diagnostics:"
     Get-ChildItem -Path (Join-Path $Root "windows\FUtter\obj") -Recurse -Filter "output.json" -ErrorAction SilentlyContinue | ForEach-Object {
