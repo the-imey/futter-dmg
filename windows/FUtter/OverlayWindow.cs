@@ -42,9 +42,22 @@ public sealed class OverlayWindow : Window
 
     public IntPtr Hwnd => _hwnd;
 
+    private static void OverlayMark(string message)
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase)) return;
+        try
+        {
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "futter-selftest.log"), message + "\n");
+        }
+        catch
+        {
+        }
+    }
+
     public OverlayWindow(AppModel model)
     {
         _model = model;
+        OverlayMark("overlay:ctor");
         Title = "FUtter Overlay";
         ExtendsContentIntoTitleBar = true;
 
@@ -53,6 +66,7 @@ public sealed class OverlayWindow : Window
             RequestedTheme = ElementTheme.Light,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
+        OverlayMark("overlay:root");
 
         _capsule = new Border
         {
@@ -78,7 +92,9 @@ public sealed class OverlayWindow : Window
         };
 
         _waveLarge = PixelIcon.Create("audio-waveform", OverlayMetrics.LargeWaveSize, Ui.Ink);
+        OverlayMark("overlay:wave-large");
         _waveSmall = PixelIcon.Create("audio-waveform", OverlayMetrics.SmallWaveSize, Ui.Ink);
+        OverlayMark("overlay:wave-small");
         _waveLarge.HorizontalAlignment = HorizontalAlignment.Center;
         _waveLarge.VerticalAlignment = VerticalAlignment.Center;
 
@@ -119,6 +135,7 @@ public sealed class OverlayWindow : Window
         };
 
         _copiedIcon = PixelIcon.Create("check", OverlayMetrics.CopiedIconSize, Ui.Success);
+        OverlayMark("overlay:copied");
 
         _contentGrid.Children.Add(_waveLarge);
         _contentGrid.Children.Add(_listeningRow);
@@ -127,9 +144,12 @@ public sealed class OverlayWindow : Window
         _capsule.Child = _contentGrid;
         _root.Children.Add(_capsule);
         Content = _root;
+        OverlayMark("overlay:content");
 
         _hwnd = WindowNative.GetWindowHandle(this);
+        OverlayMark("overlay:hwnd");
         ConfigureWindow();
+        OverlayMark("overlay:configured");
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += OnTimerTick;
