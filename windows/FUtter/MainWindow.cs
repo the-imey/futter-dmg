@@ -548,7 +548,7 @@ public sealed class MainWindow : Window
     {
         var row = Ui.Column(3);
         row.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
-        row.Children.Add(Ui.Text("Version 0.1.4", 13, 600));
+        row.Children.Add(Ui.Text("Version 0.1.5", 13, 600));
         row.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
         return row;
     }

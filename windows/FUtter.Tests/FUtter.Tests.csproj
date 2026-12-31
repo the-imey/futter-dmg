@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\FUtter\OverlayMetrics.cs" Link="OverlayMetrics.cs" />
+    <Compile Include="..\FUtter\OverlayMotion.cs" Link="OverlayMotion.cs" />
     <Compile Include="..\FUtter\ShortcutModel.cs" Link="ShortcutModel.cs" />
     <Compile Include="..\FUtter\DownloadSources.cs" Link="DownloadSources.cs" />
     <Compile Include="..\FUtter\FontHelper.cs" Link="FontHelper.cs" />

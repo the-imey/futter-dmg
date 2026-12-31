@@ -27,7 +27,7 @@ jobs:
     name: macOS universal build
     runs-on: macos-15-intel
     env:
-      FUTTER_VERSION: 0.1.4
+      FUTTER_VERSION: 0.1.5
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -42,15 +42,15 @@ jobs:
         with:
           name: FUtter-macOS-universal
           path: |
-            dist/FUtter-0.1.4-universal.dmg
-            dist/FUtter-0.1.4-universal.zip
+            dist/FUtter-0.1.5-universal.dmg
+            dist/FUtter-0.1.5-universal.zip
           if-no-files-found: error
 
   windows:
     name: Windows 11 x64 build
     runs-on: windows-latest
     env:
-      FUTTER_VERSION: 0.1.4
+      FUTTER_VERSION: 0.1.5
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -80,11 +80,11 @@ jobs:
             if (Test-Path $log) { Write-Host "--- UI selftest stages ---"; Get-Content $log }
             throw "FUtter UI self-test exited with code $($process.ExitCode)"
           }
-          Write-Host "Smoke test: main and onboarding windows constructed and app exited cleanly"
+          Write-Host "Smoke test: overlay renderer, main and onboarding windows constructed and app exited cleanly"
       - uses: actions/upload-artifact@v4
         with:
           name: FUtter-Windows-x64
-          path: dist/FUtter-0.1.4-win-x64.zip
+          path: dist/FUtter-0.1.5-win-x64.zip
           if-no-files-found: error
 
   release:
@@ -105,19 +105,17 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-8
+          tag_name: mac-test-build-9
           target_commitish: ${{ github.sha }}
-          name: FUtter test build 0.1.4 (macOS and Windows)
+          name: FUtter test build 0.1.5 (macOS and Windows)
           prerelease: true
           body: |
             FUtter for macOS (universal: Apple Silicon and Intel) and Windows 11 x64.
 
             macOS is ad-hoc signed and not notarised. Open the DMG and run `Install FUtter.command` (recommended), or drag the app to Applications. Opening FUtter from Downloads or the DMG copies it atomically to Applications and reopens there. If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/FUtter.app` once.
 
-            The Mac shortcut no longer uses an event tap: modifier shortcuts use passive event monitors and key combinations use a system hotkey, so reserved or previously saved unsafe shortcuts cannot close the app. Long utterances use bidi-correct Core Text rendering. Both platforms now use a 30/225/120 overlay, keep download progress visible across every window, and use the light neutral glass design without an in-app logo.
-
-            Version 0.1.4 adds microphone input selection in both macOS and Windows settings (falling back to the system default when a device disconnects), replaces the system icons with Pixelarticons from icons.d2studio.dev across both apps, narrows the sidebar by 30%, and changes the floating bubble to a single white blurred layer with a thin gray stroke matching the app cards. Persian overlay text is 30% larger with larger waveform and copy icons, the Windows waveform icon is also shown in the circular bubble before speech, Windows non-clickable badges are rounded rectangles instead of pills, and the Start at login switch aligns to the right edge. Microphone Test button removed.
+            Version 0.1.5 rebuilds the Windows floating bubble as a single per-pixel transparent layered surface rendered with Win2D. Rounded edges are antialiased instead of using a one-bit GDI region, the outer acrylic window frame is gone so there is only one capsule and one thin stroke, and the blurred backdrop is drawn inside that capsule. The waveform icon stays centred before speech and while processing, text and icons are another 40% larger inside the same 36/270/144 bubble, new words morph in individually, and the bubble resizes continuously at display frame rate instead of stepping.
           files: |
-            artifacts/FUtter-0.1.4-universal.dmg
-            artifacts/FUtter-0.1.4-universal.zip
-            artifacts/FUtter-0.1.4-win-x64.zip
+            artifacts/FUtter-0.1.5-universal.dmg
+            artifacts/FUtter-0.1.5-universal.zip
+            artifacts/FUtter-0.1.5-win-x64.zip

@@ -10,7 +10,7 @@ Offline push-to-talk dictation for macOS (Apple Silicon + Intel) and Windows 11,
 | --- | --- | --- |
 | `core/` | Rust | tinyasr loading, streaming recognition, catalog, model verification and decompression, C ABI |
 | `macos/` | Swift + SwiftUI + AppKit | native menu-bar app, Liquid Glass-style overlay, hotkey, paste, history, settings |
-| `windows/` | C# + WinUI 3 | native tray app, acrylic overlay, hotkey, paste, history, settings |
+| `windows/` | C# + WinUI 3 + Win2D | native tray app, layered glass overlay, hotkey, paste, history, settings |
 | `assets/` | PNG, TTF, WOFF2 | FUtter wordmark icon and licensed Yekan Bakh Variable font |
 
 The licensed Yekan Bakh files live at `assets/fonts/YekanBakhFaNum-VF.ttf` and
@@ -30,14 +30,16 @@ downloaded from the internet.
   Accessibility, atomic self-install, diagnostics copy, history stored locally
   as JSON.
 - Windows: single-instance tray app with a low-level keyboard hook, light WinUI 3
-  shell, click-through acrylic overlay, native-format audio capture resampled to
-  16 kHz, and local JSON history.
+  shell, click-through per-pixel transparent Win2D overlay, native-format audio
+  capture resampled to 16 kHz, and local JSON history.
 - Overlay: macOS uses a 30 x 30 idle circle expanding up to 225 wide and 120
   tall; Windows uses the requested 20% larger 36 x 36 circle expanding up to
-  270 x 144 with 40% larger waveform and copy icon. Text wraps before growing
-  vertically, releases shrink immediately to the circle, macOS uses Core Text
-  for bidi-correct lines and changed-line flips, and Windows uses a smooth
-  scale/fade morph transition.
+  270 x 144. Text and icons are 40% larger again inside those same bubble
+  dimensions. Text wraps before growing vertically, releases shrink to the
+  circle, macOS uses Core Text for bidi-correct lines and changed-line flips,
+  and Windows draws one antialiased capsule with a blurred backdrop, per-word
+  morphing, continuous spring-driven width/height and a waveform icon that
+  stays centred before speech and while processing.
 
 ## Build locally
 
@@ -69,8 +71,8 @@ validation and an atomic self-install in a temporary folder, and emits
 Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
 and emits `dist/FUtter-0.1.3-win-x64.zip`. The no-dependency test project under
-`windows/FUtter.Tests` checks shortcut migration, overlay metrics and download
-source selection.
+`windows/FUtter.Tests` checks shortcut migration, overlay metrics and motion,
+word layout and download source selection.
 
 ## First launch notes
 

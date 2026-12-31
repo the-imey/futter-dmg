@@ -14,7 +14,9 @@ internal static class NativeMethods
     internal const long WS_EX_TOOLWINDOW = 0x00000080L;
     internal const long WS_EX_TRANSPARENT = 0x00000020L;
     internal const long WS_EX_NOACTIVATE = 0x08000000L;
-    internal const long WS_EX_APPWINDOW = 0x00040000L;
+    internal const long WS_EX_LAYERED = 0x00080000L;
+    internal const long WS_EX_TOPMOST = 0x00000008L;
+    internal const uint WS_POPUP = 0x80000000;
 
     internal const int SW_HIDE = 0;
     internal const int SW_SHOWNOACTIVATE = 4;
@@ -25,6 +27,12 @@ internal static class NativeMethods
     internal const uint SWP_NOZORDER = 0x0004;
     internal const uint SWP_NOACTIVATE = 0x0010;
     internal const uint SWP_SHOWWINDOW = 0x0040;
+
+    internal const uint ULW_ALPHA = 0x00000002;
+    internal const byte AC_SRC_OVER = 0x00;
+    internal const byte AC_SRC_ALPHA = 0x01;
+    internal const uint SRCCOPY = 0x00CC0020;
+    internal const uint DIB_RGB_COLORS = 0;
 
     internal const uint NIM_ADD = 0;
     internal const uint NIM_MODIFY = 1;
@@ -106,55 +114,147 @@ internal static class NativeMethods
         public RECT rcCaret;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct ACCENTPOLICY
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct WNDCLASSEX
     {
-        public int AccentState;
-        public int AccentFlags;
-        public int GradientColor;
-        public int AnimationId;
+        public int cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? lpszMenuName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszClassName;
+        public IntPtr hIconSm;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal struct WINCOMPATTRDATA
+    internal struct SIZE
     {
-        public int Attribute;
-        public IntPtr Data;
-        public int SizeOfData;
+        public int cx;
+        public int cy;
     }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal struct BLENDFUNCTION
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BITMAPINFOHEADER
+    {
+        public int biSize;
+        public int biWidth;
+        public int biHeight;
+        public short biPlanes;
+        public short biBitCount;
+        public int biCompression;
+        public int biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public int biClrUsed;
+        public int biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BITMAPINFO
+    {
+        public BITMAPINFOHEADER bmiHeader;
+        public uint bmiColors;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    internal delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    internal static extern int DwmFlush();
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern ushort RegisterClassExW(ref WNDCLASSEX windowClass);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern IntPtr CreateWindowExW(
+        uint exStyle,
+        string className,
+        string windowName,
+        uint style,
+        int x,
+        int y,
+        int width,
+        int height,
+        IntPtr parent,
+        IntPtr menu,
+        IntPtr instance,
+        IntPtr param);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    internal static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
-    internal static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINCOMPATTRDATA data);
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DestroyWindow(IntPtr hWnd);
 
-    internal static void EnableAcrylic(IntPtr hwnd)
-    {
-        try
-        {
-            var policy = new ACCENTPOLICY
-            {
-                AccentState = 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
-                AccentFlags = 2,
-                GradientColor = unchecked((int)0x40F7F7F5), // AABBGGRR: light tint, 25% alpha
-                AnimationId = 0
-            };
-            int size = Marshal.SizeOf<ACCENTPOLICY>();
-            IntPtr ptr = Marshal.AllocHGlobal(size);
-            try
-            {
-                Marshal.StructureToPtr(policy, ptr, false);
-                var data = new WINCOMPATTRDATA { Attribute = 19, Data = ptr, SizeOfData = size };
-                SetWindowCompositionAttribute(hwnd, ref data);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(ptr);
-            }
-        }
-        catch
-        {
-            // Older or remote sessions may not support acrylic; the white capsule still renders.
-        }
-    }
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    internal static extern int ReleaseDC(IntPtr hWnd, IntPtr hDc);
+
+    [DllImport("gdi32.dll")]
+    internal static extern IntPtr CreateCompatibleDC(IntPtr hDc);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteDC(IntPtr hDc);
+
+    [DllImport("gdi32.dll")]
+    internal static extern IntPtr CreateDIBSection(
+        IntPtr hdc,
+        ref BITMAPINFO bitmapInfo,
+        uint usage,
+        out IntPtr bits,
+        IntPtr section,
+        uint offset);
+
+    [DllImport("gdi32.dll")]
+    internal static extern IntPtr SelectObject(IntPtr hDc, IntPtr gdiObject);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteObject(IntPtr gdiObject);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool BitBlt(
+        IntPtr hdcDest,
+        int xDest,
+        int yDest,
+        int width,
+        int height,
+        IntPtr hdcSrc,
+        int xSrc,
+        int ySrc,
+        uint rop);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool UpdateLayeredWindow(
+        IntPtr hWnd,
+        IntPtr hdcDest,
+        ref POINT destination,
+        ref SIZE size,
+        IntPtr hdcSrc,
+        ref POINT source,
+        uint colorKey,
+        ref BLENDFUNCTION blend,
+        uint flags);
 
     internal const uint MONITOR_DEFAULTTONEAREST = 2;
 
@@ -307,18 +407,7 @@ internal static class NativeMethods
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     internal static extern int AddFontResourceExW(string lpszFilename, uint fl, IntPtr pdv);
 
-    [DllImport("gdi32.dll")]
-    internal static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int cx, int cy);
-
-    [DllImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool DeleteObject(IntPtr hObject);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
-
     internal static readonly IntPtr HWND_TOPMOST = new(-1);
-    internal const uint SWP_FRAMECHANGED = 0x0020;
 
     [DllImport("user32.dll")]
     internal static extern IntPtr SendMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);

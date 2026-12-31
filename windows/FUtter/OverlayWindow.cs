@@ -1,46 +1,101 @@
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Windows.Foundation;
-using Windows.Graphics;
-using Windows.UI;
-using WinRT.Interop;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 
 namespace FUtter;
 
-public sealed class OverlayWindow : Window
+/// Borderless layered popup window. Its footprint stays at the maximum logical
+/// size while visible; only the drawn capsule grows, so there is no per-frame
+/// MoveAndResize and no one-bit GDI window region.
+public sealed class OverlayWindow : IDisposable
 {
+    private const string WindowClassName = "FUtterOverlayWindow";
+    private const double BackdropRefreshSeconds = 0.18;
+
     private readonly AppModel _model;
+    private readonly DispatcherQueue _dispatcher;
+    private readonly NativeMethods.WndProcDelegate _wndProc;
+    private readonly OverlayRenderer _renderer = new();
+    private readonly LayeredSurface _surface = new();
+    private readonly BackdropCapture _capture = new();
+    private readonly AutoResetEvent _frameSignal = new(false);
+    private readonly AutoResetEvent _frameDone = new(false);
     private readonly IntPtr _hwnd;
-    private readonly Border _capsule;
-    private readonly Grid _root;
-    private readonly Grid _contentGrid;
-    private readonly FrameworkElement _waveLarge;
-    private readonly FrameworkElement _waveSmall;
-    private readonly StackPanel _listeningRow;
-    private readonly TextBlock _textBlock;
-    private readonly TextBlock _noticeText;
-    private readonly FrameworkElement _copiedIcon;
-    private readonly DispatcherTimer _timer;
+    private Thread? _frameThread;
 
-    private bool _shown;
-    private string _lastText = "";
-    private string _lastNotice = "";
-    private OverlayMode _lastMode = OverlayMode.Hidden;
+    private volatile bool _frameWanted;
+    private volatile bool _disposed;
+    private volatile bool _positionDirty;
+    private int _framePending;
+    private bool _windowShown;
+    private bool _hiding;
+    private bool _active;
+    private double _lastFrameTime;
+    private double _lastCaptureTime;
 
-    private double _currentWidth = OverlayMetrics.BaseHeight;
-    private double _currentHeight = OverlayMetrics.BaseHeight;
-    private double _fromWidth = OverlayMetrics.BaseHeight;
-    private double _fromHeight = OverlayMetrics.BaseHeight;
-    private double _targetWidth = OverlayMetrics.BaseHeight;
-    private double _targetHeight = OverlayMetrics.BaseHeight;
-    private DateTime _animationStarted;
-    private bool _animating;
-    private Storyboard? _hideStoryboard;
+    private int _surfaceWidthPx;
+    private int _surfaceHeightPx;
+    private int _surfaceLeft;
+    private int _surfaceTop;
+    private double _scale = 1.0;
+    private bool _surfaceReady;
 
     public IntPtr Hwnd => _hwnd;
+
+    public OverlayWindow(AppModel model)
+    {
+        _model = model;
+        _dispatcher = DispatcherQueue.GetForCurrentThread();
+        _renderer.SetFonts(Ui.UiFont.Source, Ui.UiTextFont.Source, Ui.PersianFontFamilyName);
+        _wndProc = WndProc;
+
+        IntPtr instance = NativeMethods.GetModuleHandleW(null);
+        var windowClass = new NativeMethods.WNDCLASSEX
+        {
+            cbSize = Marshal.SizeOf<NativeMethods.WNDCLASSEX>(),
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+            hInstance = instance,
+            lpszClassName = WindowClassName
+        };
+        ushort atom = NativeMethods.RegisterClassExW(ref windowClass);
+        if (atom == 0)
+        {
+            int error = Marshal.GetLastWin32Error();
+            if (error != 1410) // ERROR_CLASS_ALREADY_EXISTS
+            {
+                throw new InvalidOperationException("Could not register the overlay window class: " + error);
+            }
+        }
+
+        long exStyle = NativeMethods.WS_EX_LAYERED
+            | NativeMethods.WS_EX_TOOLWINDOW
+            | NativeMethods.WS_EX_NOACTIVATE
+            | NativeMethods.WS_EX_TRANSPARENT
+            | NativeMethods.WS_EX_TOPMOST;
+        _hwnd = NativeMethods.CreateWindowExW(
+            unchecked((uint)exStyle),
+            WindowClassName,
+            "FUtter Overlay",
+            NativeMethods.WS_POPUP,
+            0, 0, 1, 1,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            instance,
+            IntPtr.Zero);
+        if (_hwnd == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Could not create the overlay window: " + Marshal.GetLastWin32Error());
+        }
+        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
+
+        _frameThread = new Thread(FrameLoop)
+        {
+            IsBackground = true,
+            Name = "FUtter overlay frames"
+        };
+        _frameThread.Start();
+
+        _model.StateChanged += OnModelChanged;
+    }
 
     private static void OverlayMark(string message)
     {
@@ -54,632 +109,390 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    public OverlayWindow(AppModel model)
+    private IntPtr WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
-        _model = model;
-        OverlayMark("overlay:ctor");
-        Title = "FUtter Overlay";
-        ExtendsContentIntoTitleBar = true;
-
-        _root = new Grid
+        switch (msg)
         {
-            RequestedTheme = ElementTheme.Light,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
-        };
-        OverlayMark("overlay:root");
-
-        _capsule = new Border
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Background = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(OverlayMetrics.BaseHeight / 2),
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 },
-            Padding = new Thickness(
-                OverlayMetrics.HorizontalPadding / 2,
-                OverlayMetrics.VerticalPadding / 4,
-                OverlayMetrics.HorizontalPadding / 2,
-                OverlayMetrics.VerticalPadding / 4)
-        };
-        OverlayMark("overlay:capsule");
-
-        _contentGrid = new Grid
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch
-        };
-        OverlayMark("overlay:grid");
-
-        _waveLarge = PixelIcon.Create("audio-waveform", OverlayMetrics.LargeWaveSize, Ui.Ink);
-        OverlayMark("overlay:wave-large");
-        _waveSmall = PixelIcon.Create("audio-waveform", OverlayMetrics.SmallWaveSize, Ui.Ink);
-        OverlayMark("overlay:wave-small");
-        _waveLarge.HorizontalAlignment = HorizontalAlignment.Center;
-        _waveLarge.VerticalAlignment = VerticalAlignment.Center;
-
-        _textBlock = new TextBlock
-        {
-            FontFamily = Ui.UiFont,
-            FontSize = OverlayMetrics.FontSize,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 },
-            Foreground = Ui.Ink,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = OverlayMetrics.MaxWidth
-                - OverlayMetrics.HorizontalPadding
-                - OverlayMetrics.SmallWaveSize
-                - OverlayMetrics.ContentSpacing
-        };
-
-        _listeningRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = OverlayMetrics.ContentSpacing,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        _listeningRow.Children.Add(_waveSmall);
-        _listeningRow.Children.Add(_textBlock);
-
-        _noticeText = new TextBlock
-        {
-            FontFamily = Ui.UiTextFont,
-            FontSize = OverlayMetrics.NoticeFontSize,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 500 },
-            Foreground = Ui.InkSoft,
-            TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        _copiedIcon = PixelIcon.Create("check", OverlayMetrics.CopiedIconSize, Ui.Success);
-        OverlayMark("overlay:copied");
-
-        _contentGrid.Children.Add(_waveLarge);
-        _contentGrid.Children.Add(_listeningRow);
-        _contentGrid.Children.Add(_noticeText);
-        _contentGrid.Children.Add(_copiedIcon);
-        _capsule.Child = _contentGrid;
-        _root.Children.Add(_capsule);
-        Content = _root;
-        OverlayMark("overlay:content");
-
-        _hwnd = WindowNative.GetWindowHandle(this);
-        OverlayMark("overlay:hwnd");
-        ConfigureWindow();
-        OverlayMark("overlay:configured");
-
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _timer.Tick += OnTimerTick;
-
-        _model.StateChanged += OnModelChanged;
-        // Do not call Activate(): the overlay must never steal focus at launch.
-        SetVisibleContent(false);
-    }
-
-    private void ConfigureWindow()
-    {
-        AppWindow.IsShownInSwitchers = false;
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.SetBorderAndTitleBar(false, false);
-            presenter.IsAlwaysOnTop = true;
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = false;
-            presenter.IsMinimizable = false;
+            case 0x0084: // WM_NCHITTEST
+                return (IntPtr)(-1); // HTTRANSPARENT
+            case 0x0021: // WM_MOUSEACTIVATE
+                return (IntPtr)3; // MA_NOACTIVATE
+            case 0x02E0: // WM_DPICHANGED
+            case 0x007E: // WM_DISPLAYCHANGE
+                _positionDirty = true;
+                if (_windowShown) EnsureFrames();
+                break;
         }
-
-        long style = (long)NativeMethods.GetWindowLongPtrW(_hwnd, NativeMethods.GWL_EXSTYLE);
-        style |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TRANSPARENT;
-        style &= ~NativeMethods.WS_EX_APPWINDOW;
-        NativeMethods.SetWindowLongPtrW(_hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)style);
-        NativeMethods.SetWindowPos(
-            _hwnd,
-            NativeMethods.HWND_TOPMOST,
-            0, 0, 0, 0,
-            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
-        NativeMethods.EnableAcrylic(_hwnd);
-        AppWindow.MoveAndResize(new RectInt32(
-            0, 0,
-            Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight)),
-            Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight))));
-        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
+        return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
     }
 
     private void OnModelChanged()
     {
-        bool shouldShow = ShouldShowNow();
-        if (!shouldShow)
-        {
-            if (_shown) AnimateCapsuleHide();
-            return;
-        }
-        UpdateContentIfNeeded();
-        if (!_shown)
-        {
-            ShowOverlayNoActivate();
-        }
-        else if (_hideStoryboard is not null)
-        {
-            AnimateCapsuleShow();
-        }
-        EnsureTimer();
-    }
-
-    private void UpdateContentIfNeeded()
-    {
-        bool listening = _model.OverlayMode == OverlayMode.Listening;
-        string text = listening ? _model.JoinedLiveText : "";
-        string notice = _model.OverlayMode == OverlayMode.Hidden ? (_model.OverlayNotice ?? "") : "";
-        if (_lastMode == _model.OverlayMode && _lastText == text && _lastNotice == notice)
-        {
-            if (UseAnimatedWaveform()) EnsureTimer();
-            return;
-        }
-
-        bool textChanged = _lastText != text;
-        bool noticeChanged = _lastNotice != notice;
-        bool modeChanged = _lastMode != _model.OverlayMode;
-        _lastMode = _model.OverlayMode;
-        _lastText = text;
-        _lastNotice = notice;
-
-        double targetWidth;
-        double targetHeight;
-        _waveLarge.Visibility = Visibility.Collapsed;
-        _waveSmall.Visibility = Visibility.Collapsed;
-        _listeningRow.Visibility = Visibility.Collapsed;
-        _noticeText.Visibility = Visibility.Collapsed;
-        _copiedIcon.Visibility = Visibility.Collapsed;
-
-        if (_model.OverlayMode == OverlayMode.Listening)
-        {
-            if (string.IsNullOrEmpty(text))
-            {
-                _waveLarge.Visibility = Visibility.Visible;
-                targetWidth = OverlayMetrics.BaseHeight;
-                targetHeight = OverlayMetrics.BaseHeight;
-                if (modeChanged) AnimateElementIn(_waveLarge, 0.82, 0.82);
-            }
-            else
-            {
-                _listeningRow.Visibility = Visibility.Visible;
-                _waveSmall.Visibility = Visibility.Visible;
-                _textBlock.FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont;
-                _textBlock.FontSize = OverlayMetrics.FontSize * (_model.IsRtl ? 1.3 : 1.0);
-                _textBlock.FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 };
-                _textBlock.TextAlignment = _model.IsRtl ? TextAlignment.Right : TextAlignment.Left;
-                _listeningRow.FlowDirection = _model.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-                var measured = MeasureListening(text);
-                _textBlock.Text = measured.Text;
-                targetWidth = measured.Width;
-                targetHeight = measured.Height;
-                if (textChanged)
-                {
-                    AnimateTextMorph();
-                }
-            }
-        }
-        else if (_model.OverlayMode == OverlayMode.Processing)
-        {
-            _waveLarge.Visibility = Visibility.Visible;
-            targetWidth = OverlayMetrics.BaseHeight;
-            targetHeight = OverlayMetrics.BaseHeight;
-            if (modeChanged) AnimateElementIn(_waveLarge, 0.82, 0.82);
-        }
-        else if (_model.OverlayMode == OverlayMode.Copied)
-        {
-            _copiedIcon.Visibility = Visibility.Visible;
-            targetWidth = OverlayMetrics.BaseHeight;
-            targetHeight = OverlayMetrics.BaseHeight;
-            if (modeChanged) AnimateElementIn(_copiedIcon, 0.72, 0.72);
-        }
-        else
-        {
-            _noticeText.Visibility = Visibility.Visible;
-            _noticeText.Text = notice;
-            (targetWidth, targetHeight) = MeasureNotice(notice);
-            if (modeChanged || noticeChanged) AnimateElementIn(_noticeText, 0.9, 0.94);
-        }
-
-        AnimateTo(targetWidth, targetHeight, animate: _shown);
-    }
-
-    private static double MaxTextWidth() =>
-        OverlayMetrics.MaxWidth
-        - OverlayMetrics.HorizontalPadding
-        - OverlayMetrics.SmallWaveSize
-        - OverlayMetrics.ContentSpacing;
-
-    private (double Width, double Height, string Text) MeasureListening(string text)
-    {
-        var probe = new TextBlock
-        {
-            Text = text,
-            FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont,
-            FontSize = OverlayMetrics.FontSize * (_model.IsRtl ? 1.3 : 1.0),
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 },
-            TextWrapping = TextWrapping.NoWrap
-        };
-        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        double single = probe.DesiredSize.Width;
-        if (single <= 0 || double.IsNaN(single)) single = text.Length * OverlayMetrics.FontSize * 0.58;
-        double maxTextWidth = MaxTextWidth();
-        if (single <= maxTextWidth)
-        {
-            double nonText = OverlayMetrics.HorizontalPadding
-                + OverlayMetrics.SmallWaveSize
-                + OverlayMetrics.ContentSpacing;
-            return (
-                Math.Max(OverlayMetrics.BaseHeight, Math.Min(OverlayMetrics.MaxWidth, Math.Ceiling(single) + nonText)),
-                OverlayMetrics.BaseHeight,
-                text);
-        }
-        probe.TextWrapping = TextWrapping.Wrap;
-        probe.MaxWidth = maxTextWidth;
-        probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
-        double height = probe.DesiredSize.Height;
-        if (height <= 0 || double.IsNaN(height)) height = Math.Ceiling(single / maxTextWidth) * (OverlayMetrics.FontSize + 2);
-        string display = text;
-        double maxContentHeight = OverlayMetrics.MaxHeight - OverlayMetrics.VerticalPadding;
-        if (height > maxContentHeight)
-        {
-            // Keep the newest words visible when a very long utterance fills
-            // the maximum height instead of clipping the end of the text.
-            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 1)
-            {
-                for (int start = 1; start < words.Length; start++)
-                {
-                    probe.Text = string.Join(" ", words[start..]);
-                    probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
-                    double candidate = probe.DesiredSize.Height;
-                    if (candidate <= maxContentHeight || start == words.Length - 1)
-                    {
-                        display = probe.Text;
-                        height = candidate;
-                        break;
-                    }
-                }
-            }
-        }
-        return (
-            OverlayMetrics.MaxWidth,
-            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)),
-            display);
-    }
-
-    private (double Width, double Height) MeasureNotice(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return (OverlayMetrics.BaseHeight, OverlayMetrics.BaseHeight);
-        var probe = new TextBlock
-        {
-            Text = text,
-            FontFamily = Ui.UiTextFont,
-            FontSize = OverlayMetrics.NoticeFontSize,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 500 },
-            TextWrapping = TextWrapping.NoWrap
-        };
-        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        double single = probe.DesiredSize.Width;
-        if (single <= 0 || double.IsNaN(single)) single = text.Length * OverlayMetrics.NoticeFontSize * 0.55;
-        double maxTextWidth = OverlayMetrics.MaxWidth - OverlayMetrics.NoticeHorizontalPadding;
-        if (single <= maxTextWidth)
-        {
-            return (
-                Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(single) + OverlayMetrics.NoticeHorizontalPadding),
-                OverlayMetrics.BaseHeight);
-        }
-        probe.TextWrapping = TextWrapping.Wrap;
-        probe.MaxWidth = maxTextWidth;
-        probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
-        double height = probe.DesiredSize.Height;
-        if (height <= 0 || double.IsNaN(height)) height = OverlayMetrics.BaseHeight;
-        return (
-            OverlayMetrics.MaxWidth,
-            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)));
-    }
-
-    private readonly Dictionary<FrameworkElement, Storyboard> _contentStoryboards = new();
-    private Storyboard? _showStoryboard;
-
-    private void AnimateTextMorph()
-    {
-        if (_textBlock.Text.Length == 0) return;
-        AnimateElementIn(_textBlock, 0.92, 0.97, 170, 0.12);
-    }
-
-    private void AnimateElementIn(
-        FrameworkElement element,
-        double fromScaleX,
-        double fromScaleY,
-        int durationMs = 200,
-        double fromOpacity = 0)
-    {
+        if (_disposed) return;
         try
         {
-            if (_contentStoryboards.TryGetValue(element, out var previous))
+            SyncModel();
+        }
+        catch (Exception ex)
+        {
+            OverlayMark("overlay:model-error: " + ex);
+            _active = false;
+            if (_windowShown && !_hiding)
             {
-                previous.Stop();
-            }
-            var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
-            element.RenderTransformOrigin = new Point(0.5, 0.5);
-            element.RenderTransform = scale;
-            element.Opacity = 1;
-            var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 };
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(MakeDoubleAnimation(element, "Opacity", fromOpacity, 1, durationMs, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", fromScaleX, 1, durationMs, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", fromScaleY, 1, durationMs, ease));
-            _contentStoryboards[element] = storyboard;
-            storyboard.Begin();
-        }
-        catch
-        {
-            element.Opacity = 1;
-        }
-    }
-
-    private static DoubleAnimation MakeDoubleAnimation(
-        DependencyObject target,
-        string property,
-        double from,
-        double to,
-        int durationMs,
-        EasingFunctionBase ease)
-    {
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(durationMs)),
-            EasingFunction = ease
-        };
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        return animation;
-    }
-
-    private void AnimateCapsuleShow()
-    {
-        try
-        {
-            _hideStoryboard?.Stop();
-            _hideStoryboard = null;
-            var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
-            _capsule.RenderTransformOrigin = new Point(0.5, 0.5);
-            _capsule.RenderTransform = scale;
-            _capsule.Opacity = 1;
-            var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 };
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(MakeDoubleAnimation(_capsule, "Opacity", 0, 1, 170, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", 0.82, 1, 230, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", 0.82, 1, 230, ease));
-            _showStoryboard?.Stop();
-            _showStoryboard = storyboard;
-            storyboard.Begin();
-        }
-        catch
-        {
-            _capsule.Opacity = 1;
-        }
-    }
-
-    private void AnimateCapsuleHide()
-    {
-        try
-        {
-            _showStoryboard?.Stop();
-            _showStoryboard = null;
-            if (_hideStoryboard is not null) return;
-            var scale = _capsule.RenderTransform as ScaleTransform ?? new ScaleTransform { ScaleX = 1, ScaleY = 1 };
-            _capsule.RenderTransform = scale;
-            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
-            var storyboard = new Storyboard();
-            storyboard.Children.Add(MakeDoubleAnimation(_capsule, "Opacity", 1, 0, 140, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", 1, 0.88, 140, ease));
-            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", 1, 0.88, 140, ease));
-            storyboard.Completed += (_, _) =>
-            {
-                _hideStoryboard = null;
-                _capsule.Opacity = 1;
-                if (_capsule.RenderTransform is ScaleTransform finalScale)
-                {
-                    finalScale.ScaleX = 1;
-                    finalScale.ScaleY = 1;
-                }
-                if (_shown && !ShouldShowNow())
-                {
-                    HideOverlay();
-                }
-            };
-            _hideStoryboard = storyboard;
-            storyboard.Begin();
-        }
-        catch
-        {
-            _capsule.Opacity = 1;
-            HideOverlay();
-        }
-    }
-
-    private bool ShouldShowNow()
-    {
-        bool noticeVisible = _model.OverlayMode == OverlayMode.Hidden && !string.IsNullOrEmpty(_model.OverlayNotice);
-        return _model.OverlayMode != OverlayMode.Hidden || noticeVisible;
-    }
-
-    private void AnimateTo(double width, double height, bool animate)
-    {
-        _targetWidth = width;
-        _targetHeight = height;
-        if (!animate)
-        {
-            _currentWidth = width;
-            _currentHeight = height;
-            _animating = false;
-            ApplyBounds(width, height);
-            return;
-        }
-        if (Math.Abs(_currentWidth - width) < 0.5 && Math.Abs(_currentHeight - height) < 0.5)
-        {
-            return;
-        }
-        _fromWidth = _currentWidth;
-        _fromHeight = _currentHeight;
-        _animationStarted = DateTime.UtcNow;
-        _animating = true;
-        EnsureTimer();
-    }
-
-    private bool UseAnimatedWaveform() =>
-        _model.OverlayMode == OverlayMode.Listening || _model.OverlayMode == OverlayMode.Processing;
-
-    private void OnTimerTick(object? sender, object e)
-    {
-        if (_animating)
-        {
-            double t = Math.Clamp((DateTime.UtcNow - _animationStarted).TotalMilliseconds / 250.0, 0, 1);
-            double eased = t >= 1 ? 1 : 1 - Math.Pow(1 - t, 5);
-            _currentWidth = _fromWidth + (_targetWidth - _fromWidth) * eased;
-            _currentHeight = _fromHeight + (_targetHeight - _fromHeight) * eased;
-            ApplyBounds(_currentWidth, _currentHeight);
-            if (t >= 1)
-            {
-                _currentWidth = _targetWidth;
-                _currentHeight = _targetHeight;
-                _animating = false;
-            }
-        }
-
-        if (_shown && UseAnimatedWaveform())
-        {
-            double time = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
-            bool processing = _model.OverlayMode == OverlayMode.Processing;
-            double level = processing ? 0.35 : _model.AudioLevel;
-            UpdateWaveformIcon(_waveLarge, true, time, level, processing);
-            UpdateWaveformIcon(_waveSmall, true, time, level, false);
-        }
-
-        if (!_animating && (!_shown || !UseAnimatedWaveform()))
-        {
-            _timer.Stop();
-        }
-    }
-
-    private static void UpdateWaveformIcon(
-        FrameworkElement icon,
-        bool active,
-        double time,
-        double levelValue,
-        bool processing)
-    {
-        if (icon.Visibility != Visibility.Visible) return;
-        double scale = 1.0;
-        if (active)
-        {
-            scale = processing
-                ? 0.94 + 0.06 * Math.Sin(time * 3.2)
-                : 1.0 + 0.12 * Math.Clamp(levelValue, 0, 1);
-        }
-        if (icon.RenderTransform is ScaleTransform transform)
-        {
-            transform.ScaleX = scale;
-            transform.ScaleY = scale;
-        }
-    }
-
-    private void EnsureTimer()
-    {
-        if (!_timer.IsEnabled) _timer.Start();
-    }
-
-    private void ApplyBounds(double width, double height)
-    {
-        IntPtr target = _model.TargetWindow;
-        IntPtr monitor = NativeMethods.MonitorFromWindow(
-            target != IntPtr.Zero ? target : NativeMethods.GetForegroundWindow(),
-            NativeMethods.MONITOR_DEFAULTTONEAREST);
-        var info = new NativeMethods.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.MONITORINFO>() };
-        if (!NativeMethods.GetMonitorInfoW(monitor, ref info))
-        {
-            return;
-        }
-        RectInt32 work = new(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right - info.rcWork.Left, info.rcWork.Bottom - info.rcWork.Top);
-        uint dpi = target != IntPtr.Zero ? NativeMethods.GetDpiForWindow(target) : NativeMethods.GetDpiForWindow(_hwnd);
-        double scale = dpi > 0 ? dpi / 96.0 : 1.0;
-        double workWidth = work.Width / scale;
-        double workHeight = work.Height / scale;
-        double logicalW = OverlayMetrics.ClampWidth(width, workWidth);
-        double logicalH = OverlayMetrics.ClampHeight(height, workHeight);
-        int w = Math.Max(1, (int)Math.Round(logicalW * scale));
-        int h = Math.Max(1, (int)Math.Round(logicalH * scale));
-        int x = work.X + (work.Width - w) / 2;
-        int y = work.Y + work.Height - h - (int)Math.Round(OverlayMetrics.BottomGap * scale);
-        AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
-
-        double logicalRadius = Math.Min(18, logicalH / 2);
-        _capsule.CornerRadius = new CornerRadius(logicalRadius);
-        int radius = Math.Max(1, (int)Math.Round(logicalRadius * scale));
-        IntPtr region = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
-        if (region != IntPtr.Zero)
-        {
-            if (NativeMethods.SetWindowRgn(_hwnd, region, true) == 0)
-            {
-                NativeMethods.DeleteObject(region);
+                _hiding = true;
+                _renderer.BeginHide();
+                EnsureFrames();
             }
         }
     }
 
-    private void ShowOverlayNoActivate()
+    private void SyncModel()
     {
-        if (_shown) return;
-        _shown = true;
-        _contentStoryboards.Clear();
-        ApplyBounds(_currentWidth, _currentHeight);
+        double now = OverlayMotion.Now();
+        bool hasContent = _model.OverlayMode != OverlayMode.Hidden
+            || !string.IsNullOrEmpty(_model.OverlayNotice);
+
+        if (!hasContent)
+        {
+            _active = false;
+            if (_windowShown && !_hiding)
+            {
+                _hiding = true;
+                _renderer.BeginHide();
+                EnsureFrames();
+            }
+            return;
+        }
+
+        _active = true;
+        if (!_windowShown)
+        {
+            ShowOverlay(now);
+            return;
+        }
+        if (_hiding || !_renderer.IsShowing)
+        {
+            _hiding = false;
+            _renderer.BeginShow();
+        }
+        ApplyModelState(now);
+        EnsureFrames();
+    }
+
+    private void ApplyModelState(double now)
+    {
+        _renderer.UpdateState(
+            _model.OverlayMode,
+            _model.OverlayMode == OverlayMode.Listening ? _model.JoinedLiveText : "",
+            _model.OverlayMode == OverlayMode.Hidden ? _model.OverlayNotice : null,
+            _model.IsRtl,
+            now);
+    }
+
+    private void ShowOverlay(double now)
+    {
+        EnsureGeometry();
+        CaptureBackdrop(now);
+        _renderer.BeginShow();
+        ApplyModelState(now);
+        _lastFrameTime = now;
+        PresentFrame(_renderer.Render(now, 0, advance: false));
+
+        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWNOACTIVATE);
         NativeMethods.SetWindowPos(
             _hwnd,
             NativeMethods.HWND_TOPMOST,
             0, 0, 0, 0,
-            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
-        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWNOACTIVATE);
-        AnimateCapsuleShow();
-        EnsureTimer();
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+        _windowShown = true;
+        _hiding = false;
+        EnsureFrames();
     }
 
-    private void HideOverlay()
+    private bool EnsureGeometry()
     {
-        _shown = false;
-        _hideStoryboard?.Stop();
-        _hideStoryboard = null;
-        _showStoryboard?.Stop();
-        _showStoryboard = null;
-        _capsule.Opacity = 1;
-        if (_capsule.RenderTransform is ScaleTransform scale)
+        IntPtr target = _model.TargetWindow;
+        IntPtr anchor = target != IntPtr.Zero ? target : NativeMethods.GetForegroundWindow();
+        IntPtr monitor = NativeMethods.MonitorFromWindow(
+            anchor != IntPtr.Zero ? anchor : _hwnd,
+            NativeMethods.MONITOR_DEFAULTTONEAREST);
+        var info = new NativeMethods.MONITORINFO
         {
-            scale.ScaleX = 1;
-            scale.ScaleY = 1;
+            cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>()
+        };
+        if (!NativeMethods.GetMonitorInfoW(monitor, ref info)) return false;
+
+        uint dpi = target != IntPtr.Zero
+            ? NativeMethods.GetDpiForWindow(target)
+            : (anchor != IntPtr.Zero ? NativeMethods.GetDpiForWindow(anchor) : 0);
+        if (dpi == 0) dpi = 96;
+        double scale = dpi / 96.0;
+        double workWidthPx = info.rcWork.Right - info.rcWork.Left;
+        double workHeightPx = info.rcWork.Bottom - info.rcWork.Top;
+        if (workWidthPx <= 0 || workHeightPx <= 0) return false;
+        double workWidthLogical = workWidthPx / scale;
+        double workHeightLogical = workHeightPx / scale;
+        double surfaceLogicalW = Math.Max(
+            OverlayMetrics.BaseHeight,
+            Math.Min(OverlayMetrics.MaxWidth, workWidthLogical));
+        double surfaceLogicalH = Math.Max(
+            OverlayMetrics.BaseHeight,
+            Math.Min(OverlayMetrics.MaxHeight, workHeightLogical - OverlayMetrics.BottomGap - 4));
+        int widthPx = Math.Max(1, (int)Math.Ceiling(surfaceLogicalW * scale));
+        int heightPx = Math.Max(1, (int)Math.Ceiling(surfaceLogicalH * scale));
+        double exactSurfaceW = widthPx / scale;
+        double exactSurfaceH = heightPx / scale;
+        int left = info.rcWork.Left + (int)Math.Round((workWidthPx - widthPx) / 2.0);
+        int top = info.rcWork.Bottom - heightPx - (int)Math.Round(OverlayMetrics.BottomGap * scale);
+
+        bool changed = !_surfaceReady
+            || widthPx != _surfaceWidthPx
+            || heightPx != _surfaceHeightPx
+            || Math.Abs(scale - _scale) > 1e-6
+            || left != _surfaceLeft
+            || top != _surfaceTop;
+        if (!changed) return false;
+
+        if (!_surface.Resize(widthPx, heightPx)) throw new InvalidOperationException("Could not create the layered surface.");
+        if (!_capture.Resize(widthPx, heightPx)) throw new InvalidOperationException("Could not create the backdrop capture surface.");
+        _renderer.SetSurface(exactSurfaceW, exactSurfaceH, scale, workWidthLogical, workHeightLogical, widthPx, heightPx);
+
+        _surfaceWidthPx = widthPx;
+        _surfaceHeightPx = heightPx;
+        _scale = scale;
+        _surfaceLeft = left;
+        _surfaceTop = top;
+        _surfaceReady = true;
+        NativeMethods.SetWindowPos(
+            _hwnd,
+            NativeMethods.HWND_TOPMOST,
+            left, top, widthPx, heightPx,
+            NativeMethods.SWP_NOACTIVATE);
+        return true;
+    }
+
+    private void CaptureBackdrop(double now)
+    {
+        if (!_surfaceReady) return;
+        byte[]? pixels = _capture.Capture(_surfaceLeft, _surfaceTop);
+        if (pixels is null)
+        {
+            _renderer.SetBackdrop(null, 0, 0);
         }
+        else
+        {
+            _renderer.SetBackdrop(pixels, _surfaceWidthPx, _surfaceHeightPx);
+        }
+        _lastCaptureTime = now;
+    }
+
+    private void PresentFrame(OverlayFrame frame)
+    {
+        if (frame.Pixels.Length == 0 || !_surfaceReady) return;
+        _surface.Present(_hwnd, _surfaceLeft, _surfaceTop, frame.Pixels);
+    }
+
+    private void EnsureFrames()
+    {
+        if (_disposed) return;
+        _frameWanted = true;
+        _frameSignal.Set();
+    }
+
+    private void FrameLoop()
+    {
+        while (!_disposed)
+        {
+            if (!_frameWanted)
+            {
+                _frameSignal.WaitOne(200);
+                continue;
+            }
+            int hr = NativeMethods.DwmFlush();
+            if (hr != 0) Thread.Sleep(16);
+            if (_disposed || !_frameWanted) continue;
+            if (Interlocked.CompareExchange(ref _framePending, 1, 0) != 0) continue;
+            if (!_dispatcher.TryEnqueue(DispatcherQueuePriority.High, OnFrame))
+            {
+                Interlocked.Exchange(ref _framePending, 0);
+                continue;
+            }
+            _frameDone.WaitOne(120);
+        }
+    }
+
+    private void OnFrame()
+    {
+        try
+        {
+            if (_disposed || !_windowShown) return;
+            double now = OverlayMotion.Now();
+            double dt = Math.Clamp(now - _lastFrameTime, 0.001, 0.05);
+            _lastFrameTime = now;
+
+            if (_positionDirty)
+            {
+                _positionDirty = false;
+                try
+                {
+                    if (EnsureGeometry()) CaptureBackdrop(now);
+                    ApplyModelState(now);
+                }
+                catch (Exception ex)
+                {
+                    OverlayMark("overlay:geometry-error: " + ex);
+                }
+            }
+
+            if (!_hiding && now - _lastCaptureTime >= BackdropRefreshSeconds)
+            {
+                CaptureBackdrop(now);
+            }
+
+            _renderer.SetAudioLevel(_model.OverlayMode == OverlayMode.Listening ? _model.AudioLevel : 0);
+            OverlayFrame frame = _renderer.Render(now, dt, advance: true);
+            if (frame.HideComplete)
+            {
+                CompleteHide();
+            }
+            else
+            {
+                PresentFrame(frame);
+            }
+        }
+        catch (Exception ex)
+        {
+            OverlayMark("overlay:frame-error: " + ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _framePending, 0);
+            try
+            {
+                _frameDone.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private void CompleteHide()
+    {
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
-        if (!_animating) _timer.Stop();
+        _windowShown = false;
+        _hiding = false;
+        _renderer.ResetForHidden();
+        _frameWanted = false;
     }
 
-    private void SetVisibleContent(bool visible)
+    public void RunSelfTest()
     {
-        if (!visible)
+        double now = OverlayMotion.Now();
+        const double scale = 1.25;
+        int widthPx = (int)Math.Ceiling(OverlayMetrics.MaxWidth * scale);
+        int heightPx = (int)Math.Ceiling(OverlayMetrics.MaxHeight * scale);
+        _renderer.SetFonts(Ui.UiFont.Source, Ui.UiTextFont.Source, Ui.PersianFontFamilyName);
+        _renderer.SetSurface(widthPx / scale, heightPx / scale, scale, 1920, 1080, widthPx, heightPx);
+        _renderer.SetBackdrop(null, 0, 0);
+
+        RenderSelfTestFrame("listening-idle", OverlayMode.Listening, "", null, false, now, true);
+        RenderSelfTestFrame("processing", OverlayMode.Processing, "", null, false, now, true);
+        RenderSelfTestFrame("copied", OverlayMode.Copied, "", null, false, now, false);
+        RenderSelfTestFrame(
+            "multiline",
+            OverlayMode.Listening,
+            "This is a longer live transcript that wraps across several lines so the renderer exercises the multi-line layout.",
+            null,
+            false,
+            now,
+            false);
+        RenderSelfTestFrame(
+            "rtl",
+            OverlayMode.Listening,
+            "سلام این یک متن آزمایشی فارسی است که باید در چند خط نمایش داده شود",
+            null,
+            true,
+            now,
+            false);
+        RenderSelfTestFrame("notice", OverlayMode.Hidden, "", "No speech detected", false, now, false);
+        _renderer.ResetForHidden();
+        OverlayMark("overlay:selftest:ok");
+    }
+
+    private void RenderSelfTestFrame(
+        string label,
+        OverlayMode mode,
+        string text,
+        string? notice,
+        bool rtl,
+        double now,
+        bool requireCenterInk)
+    {
+        _renderer.BeginShow();
+        _renderer.UpdateState(mode, text, notice, rtl, now);
+        _renderer.SettleForSelfTest();
+        OverlayFrame frame = _renderer.Render(now + 0.5, 0.016, advance: false);
+        if (frame.Width <= 0 || frame.Height <= 0 || frame.Pixels.Length != frame.Width * frame.Height * 4)
         {
-            HideOverlay();
+            throw new InvalidOperationException("Overlay self-test rendered an invalid frame for " + label);
         }
+        int nonTransparent = 0;
+        for (int i = 3; i < frame.Pixels.Length; i += 4)
+        {
+            if (frame.Pixels[i] > 0) nonTransparent++;
+        }
+        int centerInk = 0;
+        if (requireCenterInk)
+        {
+            const double scale = 1.25;
+            int centerX = (int)Math.Round(frame.Width / 2.0);
+            int centerY = (int)Math.Round(frame.Height - OverlayMetrics.BaseHeight * scale / 2.0);
+            int radius = (int)Math.Round(OverlayMetrics.BaseHeight * scale * 0.35);
+            for (int y = Math.Max(0, centerY - radius); y < Math.Min(frame.Height, centerY + radius); y++)
+            {
+                for (int x = Math.Max(0, centerX - radius); x < Math.Min(frame.Width, centerX + radius); x++)
+                {
+                    int offset = (y * frame.Width + x) * 4;
+                    byte b = frame.Pixels[offset];
+                    byte g = frame.Pixels[offset + 1];
+                    byte r = frame.Pixels[offset + 2];
+                    byte a = frame.Pixels[offset + 3];
+                    if (a > 200 && r < 90 && g < 90 && b < 90) centerInk++;
+                }
+            }
+        }
+        if (nonTransparent == 0 || (requireCenterInk && centerInk == 0))
+        {
+            throw new InvalidOperationException(
+                $"Overlay self-test frame '{label}' was blank (transparent={nonTransparent}, centerInk={centerInk}).");
+        }
+        OverlayMark($"overlay:selftest:{label}:{nonTransparent}:{centerInk}");
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+        _frameWanted = false;
         _model.StateChanged -= OnModelChanged;
-        _timer.Stop();
-        NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
+        _frameSignal.Set();
+        try
+        {
+            _frameThread?.Join(500);
+        }
+        catch
+        {
+        }
+        if (_hwnd != IntPtr.Zero)
+        {
+            NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
+            NativeMethods.DestroyWindow(_hwnd);
+        }
+        _surface.Dispose();
+        _capture.Dispose();
+        _renderer.Dispose();
+        _frameSignal.Dispose();
+        _frameDone.Dispose();
     }
 }

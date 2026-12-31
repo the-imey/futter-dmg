@@ -61,6 +61,11 @@ public partial class App : Application
 
         _overlay = new OverlayWindow(Model);
         if (uiSelfTest) SelfTestMark("overlay");
+        if (uiSelfTest)
+        {
+            _overlay.RunSelfTest();
+            SelfTestMark("overlay-renderer");
+        }
         _lastTip = TipText();
         _tray = new TrayIcon(
             _overlay.Hwnd,

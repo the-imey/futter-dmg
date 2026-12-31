@@ -36,6 +36,17 @@ public static class PixelIcon
         ["trash"] = "M18 22H6v-2h12zM9 6h6V4h2v2h5v2h-2v12h-2V8H6v12H4V8H2V6h5V4h2zm6-2H9V2h6z"
     };
 
+    internal static bool TryGetPathData(string name, out string data)
+    {
+        if (Paths.TryGetValue(name, out string? found))
+        {
+            data = found;
+            return true;
+        }
+        data = "";
+        return false;
+    }
+
     public static Microsoft.UI.Xaml.Shapes.Path Create(string name, double size, Brush? brush = null)
     {
         try
@@ -178,7 +189,7 @@ public static class PixelIcon
         return geometry;
     }
 
-    private static List<string> Tokenize(string data)
+    internal static List<string> Tokenize(string data)
     {
         var tokens = new List<string>();
         var current = new System.Text.StringBuilder();

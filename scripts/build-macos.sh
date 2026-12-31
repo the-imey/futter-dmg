@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${FUTTER_VERSION:-0.1.4}"
+VERSION="${FUTTER_VERSION:-0.1.5}"
 ARM_TARGET="aarch64-apple-darwin"
 X64_TARGET="x86_64-apple-darwin"
 DIST="$ROOT/dist"

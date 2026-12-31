@@ -93,6 +93,7 @@ public static class Ui
     public static FontFamily UiFont { get; } = new("Segoe UI Variable Display");
     public static FontFamily UiTextFont { get; } = new("Segoe UI Variable Text");
     public static FontFamily PersianFont { get; private set; } = new("Segoe UI");
+    public static string PersianFontFamilyName { get; private set; } = "Segoe UI";
 
     public static bool PersianFontLoaded { get; private set; }
 
@@ -110,16 +111,19 @@ public static class Ui
                     family = "Yekan Bakh FaNum";
                 }
                 PersianFont = new FontFamily($"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{family}");
+                PersianFontFamilyName = family;
                 PersianFontLoaded = true;
             }
             else
             {
                 PersianFont = new FontFamily("Segoe UI");
+                PersianFontFamilyName = "Segoe UI";
             }
         }
         catch
         {
             PersianFont = new FontFamily("Segoe UI");
+            PersianFontFamilyName = "Segoe UI";
             PersianFontLoaded = false;
         }
     }
