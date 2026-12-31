@@ -274,7 +274,7 @@ public sealed class MainWindow : Window
             Text = entry.Text,
             FontFamily = entry.LanguageCode is "fa" or "ur" ? Ui.PersianFont : Ui.UiTextFont,
             FontSize = entry.LanguageCode is "fa" or "ur" ? 17 : 15,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 500 },
+            FontWeight = new Windows.UI.Text.FontWeight { Weight = (entry.LanguageCode is "fa" or "ur") ? (ushort)400 : (ushort)500 },
             Foreground = Ui.Ink,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = rtl ? TextAlignment.Right : TextAlignment.Left,
@@ -436,7 +436,16 @@ public sealed class MainWindow : Window
         Grid.SetColumn(text, 0);
         row.Children.Add(text);
         _updatingToggle = true;
-        var toggle = new ToggleSwitch { IsOn = _model.StartAtLogin, OnContent = "", OffContent = "", RequestedTheme = ElementTheme.Light };
+        var toggle = new ToggleSwitch
+        {
+            IsOn = _model.StartAtLogin,
+            OnContent = "",
+            OffContent = "",
+            RequestedTheme = ElementTheme.Light,
+            MinWidth = 0,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         toggle.Toggled += (_, _) =>
         {
             if (_updatingToggle) return;
@@ -458,7 +467,6 @@ public sealed class MainWindow : Window
         var stack = Ui.Column(9);
         stack.Children.Add(PermissionRow("\uE720", "Microphone", _model.Permissions.Microphone, new List<UIElement>
         {
-            Ui.SecondaryButton("Test", async (_, _) => await _model.TestMicrophoneAsync(), true),
             Ui.SecondaryButton("Open Settings", (_, _) => _model.OpenMicrophoneSettings(), true)
         }));
         stack.Children.Add(Ui.Text(
@@ -481,7 +489,9 @@ public sealed class MainWindow : Window
         grid.Children.Add(label);
         var right = Ui.Row(6);
         right.VerticalAlignment = VerticalAlignment.Center;
-        right.Children.Add(Ui.Pill(granted ? "Granted" : "Not tested", dark: granted));
+        var statusPill = Ui.Pill(granted ? "Ready" : "Needs access", dark: granted);
+        statusPill.Height = 32;
+        right.Children.Add(statusPill);
         // Keep the action buttons available so the microphone can be tested or
         // Settings opened again at any time.
         foreach (var action in actions) right.Children.Add(action);
@@ -510,7 +520,7 @@ public sealed class MainWindow : Window
     {
         var row = Ui.Column(3);
         row.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
-        row.Children.Add(Ui.Text("Version 0.1.2", 13, 600));
+        row.Children.Add(Ui.Text("Version 0.1.3", 13, 600));
         row.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
         return row;
     }

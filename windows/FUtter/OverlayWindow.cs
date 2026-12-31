@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Media3D;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI;
@@ -39,6 +38,7 @@ public sealed class OverlayWindow : Window
     private double _targetHeight = OverlayMetrics.BaseHeight;
     private DateTime _animationStarted;
     private bool _animating;
+    private Storyboard? _hideStoryboard;
 
     public IntPtr Hwnd => _hwnd;
 
@@ -58,30 +58,12 @@ public sealed class OverlayWindow : Window
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(1, 1),
-                GradientStops = new GradientStopCollection
-                {
-                    new GradientStop { Color = Color.FromArgb(255, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(255, 246, 246, 243), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(255, 253, 253, 252), Offset = 1 }
-                }
-            },
-            BorderBrush = new LinearGradientBrush
-            {
-                StartPoint = new Point(0, 0),
-                EndPoint = new Point(1, 1),
-                GradientStops = new GradientStopCollection
-                {
-                    new GradientStop { Color = Color.FromArgb(255, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(255, 240, 240, 236), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(255, 226, 226, 222), Offset = 1 }
-                }
-            },
-            BorderThickness = new Thickness(0.6),
+            Background = new SolidColorBrush(Color.FromArgb(255, 251, 251, 249)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(24, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(OverlayMetrics.BaseHeight / 2),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 },
             Padding = new Thickness(
                 OverlayMetrics.HorizontalPadding / 2,
                 OverlayMetrics.VerticalPadding / 4,
@@ -218,19 +200,20 @@ public sealed class OverlayWindow : Window
 
     private void OnModelChanged()
     {
-        bool listening = _model.OverlayMode == OverlayMode.Listening;
-        bool noticeVisible = _model.OverlayMode == OverlayMode.Hidden
-            && !string.IsNullOrEmpty(_model.OverlayNotice);
-        bool shouldShow = _model.OverlayMode != OverlayMode.Hidden || noticeVisible;
+        bool shouldShow = ShouldShowNow();
         if (!shouldShow)
         {
-            if (_shown) HideOverlay();
+            if (_shown) AnimateCapsuleHide();
             return;
         }
         UpdateContentIfNeeded();
         if (!_shown)
         {
             ShowOverlayNoActivate();
+        }
+        else if (_hideStoryboard is not null)
+        {
+            AnimateCapsuleShow();
         }
         EnsureTimer();
     }
@@ -247,6 +230,8 @@ public sealed class OverlayWindow : Window
         }
 
         bool textChanged = _lastText != text;
+        bool noticeChanged = _lastNotice != notice;
+        bool modeChanged = _lastMode != _model.OverlayMode;
         _lastMode = _model.OverlayMode;
         _lastText = text;
         _lastNotice = notice;
@@ -266,12 +251,14 @@ public sealed class OverlayWindow : Window
                 _waveLarge.Visibility = Visibility.Visible;
                 targetWidth = OverlayMetrics.BaseHeight;
                 targetHeight = OverlayMetrics.BaseHeight;
+                if (modeChanged) AnimateElementIn(_waveLarge, 0.82, 0.82);
             }
             else
             {
                 _listeningRow.Visibility = Visibility.Visible;
                 _waveSmall.Visibility = Visibility.Visible;
                 _textBlock.FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont;
+                _textBlock.FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 };
                 _textBlock.TextAlignment = _model.IsRtl ? TextAlignment.Right : TextAlignment.Left;
                 _listeningRow.FlowDirection = _model.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
                 var measured = MeasureListening(text);
@@ -280,7 +267,7 @@ public sealed class OverlayWindow : Window
                 targetHeight = measured.Height;
                 if (textChanged)
                 {
-                    AnimateTextFlip();
+                    AnimateTextMorph();
                 }
             }
         }
@@ -289,18 +276,21 @@ public sealed class OverlayWindow : Window
             _waveLarge.Visibility = Visibility.Visible;
             targetWidth = OverlayMetrics.BaseHeight;
             targetHeight = OverlayMetrics.BaseHeight;
+            if (modeChanged) AnimateElementIn(_waveLarge, 0.82, 0.82);
         }
         else if (_model.OverlayMode == OverlayMode.Copied)
         {
             _copiedIcon.Visibility = Visibility.Visible;
             targetWidth = OverlayMetrics.BaseHeight;
             targetHeight = OverlayMetrics.BaseHeight;
+            if (modeChanged) AnimateElementIn(_copiedIcon, 0.72, 0.72);
         }
         else
         {
             _noticeText.Visibility = Visibility.Visible;
             _noticeText.Text = notice;
             (targetWidth, targetHeight) = MeasureNotice(notice);
+            if (modeChanged || noticeChanged) AnimateElementIn(_noticeText, 0.9, 0.94);
         }
 
         AnimateTo(targetWidth, targetHeight, animate: _shown);
@@ -319,7 +309,7 @@ public sealed class OverlayWindow : Window
             Text = text,
             FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont,
             FontSize = OverlayMetrics.FontSize,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 },
+            FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 },
             TextWrapping = TextWrapping.NoWrap
         };
         probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -401,36 +391,133 @@ public sealed class OverlayWindow : Window
             Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)));
     }
 
-    private void AnimateTextFlip()
+    private readonly Dictionary<FrameworkElement, Storyboard> _contentStoryboards = new();
+    private Storyboard? _showStoryboard;
+
+    private void AnimateTextMorph()
+    {
+        if (_textBlock.Text.Length == 0) return;
+        AnimateElementIn(_textBlock, 0.92, 0.97, 170, 0.12);
+    }
+
+    private void AnimateElementIn(
+        FrameworkElement element,
+        double fromScaleX,
+        double fromScaleY,
+        int durationMs = 200,
+        double fromOpacity = 0)
     {
         try
         {
-            var projection = new PlaneProjection
+            if (_contentStoryboards.TryGetValue(element, out var previous))
             {
-                CenterOfRotationX = 0.5,
-                CenterOfRotationY = 0.5,
-                RotationY = -72
-            };
-            _textBlock.Projection = projection;
-            var animation = new DoubleAnimation
-            {
-                To = 0,
-                Duration = new Duration(TimeSpan.FromMilliseconds(240)),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(animation, projection);
-            Storyboard.SetTargetProperty(animation, "RotationY");
+                previous.Stop();
+            }
+            var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+            element.RenderTransformOrigin = new Point(0.5, 0.5);
+            element.RenderTransform = scale;
+            element.Opacity = 1;
+            var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 };
             var storyboard = new Storyboard();
-            storyboard.Children.Add(animation);
+            storyboard.Children.Add(MakeDoubleAnimation(element, "Opacity", fromOpacity, 1, durationMs, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", fromScaleX, 1, durationMs, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", fromScaleY, 1, durationMs, ease));
+            _contentStoryboards[element] = storyboard;
             storyboard.Begin();
         }
         catch
         {
-            if (_textBlock.Projection is PlaneProjection projection)
-            {
-                projection.RotationY = 0;
-            }
+            element.Opacity = 1;
         }
+    }
+
+    private static DoubleAnimation MakeDoubleAnimation(
+        DependencyObject target,
+        string property,
+        double from,
+        double to,
+        int durationMs,
+        EasingFunctionBase ease)
+    {
+        var animation = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromMilliseconds(durationMs)),
+            EasingFunction = ease
+        };
+        Storyboard.SetTarget(animation, target);
+        Storyboard.SetTargetProperty(animation, property);
+        return animation;
+    }
+
+    private void AnimateCapsuleShow()
+    {
+        try
+        {
+            _hideStoryboard?.Stop();
+            _hideStoryboard = null;
+            var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+            _capsule.RenderTransformOrigin = new Point(0.5, 0.5);
+            _capsule.RenderTransform = scale;
+            _capsule.Opacity = 1;
+            var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 4 };
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(MakeDoubleAnimation(_capsule, "Opacity", 0, 1, 170, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", 0.82, 1, 230, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", 0.82, 1, 230, ease));
+            _showStoryboard?.Stop();
+            _showStoryboard = storyboard;
+            storyboard.Begin();
+        }
+        catch
+        {
+            _capsule.Opacity = 1;
+        }
+    }
+
+    private void AnimateCapsuleHide()
+    {
+        try
+        {
+            _showStoryboard?.Stop();
+            _showStoryboard = null;
+            if (_hideStoryboard is not null) return;
+            var scale = _capsule.RenderTransform as ScaleTransform ?? new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+            _capsule.RenderTransform = scale;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(MakeDoubleAnimation(_capsule, "Opacity", 1, 0, 140, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleX", 1, 0.88, 140, ease));
+            storyboard.Children.Add(MakeDoubleAnimation(scale, "ScaleY", 1, 0.88, 140, ease));
+            storyboard.Completed += (_, _) =>
+            {
+                _hideStoryboard = null;
+                _capsule.Opacity = 1;
+                if (_capsule.RenderTransform is ScaleTransform finalScale)
+                {
+                    finalScale.ScaleX = 1;
+                    finalScale.ScaleY = 1;
+                }
+                if (_shown && !ShouldShowNow())
+                {
+                    HideOverlay();
+                }
+            };
+            _hideStoryboard = storyboard;
+            storyboard.Begin();
+        }
+        catch
+        {
+            _capsule.Opacity = 1;
+            HideOverlay();
+        }
+    }
+
+    private bool ShouldShowNow()
+    {
+        bool noticeVisible = _model.OverlayMode == OverlayMode.Hidden && !string.IsNullOrEmpty(_model.OverlayNotice);
+        return _model.OverlayMode != OverlayMode.Hidden || noticeVisible;
     }
 
     private void AnimateTo(double width, double height, bool animate)
@@ -463,8 +550,8 @@ public sealed class OverlayWindow : Window
     {
         if (_animating)
         {
-            double t = Math.Clamp((DateTime.UtcNow - _animationStarted).TotalMilliseconds / 260.0, 0, 1);
-            double eased = 1 - Math.Pow(1 - t, 3);
+            double t = Math.Clamp((DateTime.UtcNow - _animationStarted).TotalMilliseconds / 250.0, 0, 1);
+            double eased = t >= 1 ? 1 : 1 - Math.Pow(1 - t, 5);
             _currentWidth = _fromWidth + (_targetWidth - _fromWidth) * eased;
             _currentHeight = _fromHeight + (_targetHeight - _fromHeight) * eased;
             ApplyBounds(_currentWidth, _currentHeight);
@@ -542,7 +629,7 @@ public sealed class OverlayWindow : Window
         int y = work.Y + work.Height - h - (int)Math.Round(OverlayMetrics.BottomGap * scale);
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
 
-        double logicalRadius = logicalH <= OverlayMetrics.BaseHeight * 1.16 ? logicalH / 2 : Math.Min(48 * OverlayMetrics.Scale, logicalH / 2);
+        double logicalRadius = Math.Min(18, logicalH / 2);
         _capsule.CornerRadius = new CornerRadius(logicalRadius);
         int radius = Math.Max(1, (int)Math.Round(logicalRadius * scale));
         IntPtr region = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
@@ -559,6 +646,7 @@ public sealed class OverlayWindow : Window
     {
         if (_shown) return;
         _shown = true;
+        _contentStoryboards.Clear();
         ApplyBounds(_currentWidth, _currentHeight);
         NativeMethods.SetWindowPos(
             _hwnd,
@@ -566,12 +654,23 @@ public sealed class OverlayWindow : Window
             0, 0, 0, 0,
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_SHOWNOACTIVATE);
+        AnimateCapsuleShow();
         EnsureTimer();
     }
 
     private void HideOverlay()
     {
         _shown = false;
+        _hideStoryboard?.Stop();
+        _hideStoryboard = null;
+        _showStoryboard?.Stop();
+        _showStoryboard = null;
+        _capsule.Opacity = 1;
+        if (_capsule.RenderTransform is ScaleTransform scale)
+        {
+            scale.ScaleX = 1;
+            scale.ScaleY = 1;
+        }
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
         if (!_animating) _timer.Stop();
     }

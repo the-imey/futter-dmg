@@ -1,72 +1,12 @@
-using System.Buffers.Binary;
 using System.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.UI;
 using Windows.UI.Text;
 
 namespace FUtter;
-
-public static class FontHelper
-{
-    public static string ReadFamilyName(string path)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            using var reader = new BinaryReader(stream);
-            stream.Position = 4;
-            int numTables = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-            stream.Position = 12;
-            int nameOffset = -1;
-            for (int i = 0; i < numTables; i++)
-            {
-                byte[] tag = reader.ReadBytes(4);
-                stream.Position += 4;
-                uint offset = BinaryPrimitives.ReadUInt32BigEndian(reader.ReadBytes(4));
-                uint length = BinaryPrimitives.ReadUInt32BigEndian(reader.ReadBytes(4));
-                if (Encoding.ASCII.GetString(tag) == "name")
-                {
-                    nameOffset = checked((int)offset);
-                    break;
-                }
-            }
-            if (nameOffset < 0) return "Segoe UI";
-            stream.Position = nameOffset;
-            stream.Position += 2; // format
-            int count = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-            int stringOffset = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-            long stringsBase = nameOffset + stringOffset;
-            string? fallback = null;
-            for (int i = 0; i < count; i++)
-            {
-                int platform = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-                stream.Position += 2; // encoding
-                int language = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-                int nameId = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-                int length = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-                int offset = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
-                if (nameId != 1 && nameId != 16) continue;
-                long end = stream.Position;
-                stream.Position = stringsBase + offset;
-                byte[] data = reader.ReadBytes(length);
-                stream.Position = end;
-                string? value = platform == 3 ? Encoding.BigEndianUnicode.GetString(data) : Encoding.ASCII.GetString(data);
-                if (string.IsNullOrWhiteSpace(value)) continue;
-                if (platform == 3 && (language == 0x0409 || language == 0x0409)) return value;
-                fallback ??= value;
-            }
-            return fallback ?? "Segoe UI";
-        }
-        catch
-        {
-            return "Segoe UI";
-        }
-    }
-}
 
 public static class Ui
 {
@@ -154,6 +94,8 @@ public static class Ui
     public static FontFamily UiTextFont { get; } = new("Segoe UI Variable Text");
     public static FontFamily PersianFont { get; private set; } = new("Segoe UI");
 
+    public static bool PersianFontLoaded { get; private set; }
+
     public static void RegisterFonts()
     {
         try
@@ -163,15 +105,22 @@ public static class Ui
             {
                 NativeMethods.AddFontResourceExW(path, 0x10, IntPtr.Zero);
                 string family = FontHelper.ReadFamilyName(path);
-                if (!string.IsNullOrWhiteSpace(family))
+                if (string.IsNullOrWhiteSpace(family) || family == "Segoe UI")
                 {
-                    PersianFont = new FontFamily(family);
+                    family = "Yekan Bakh FaNum";
                 }
+                PersianFont = new FontFamily($"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{family}");
+                PersianFontLoaded = true;
+            }
+            else
+            {
+                PersianFont = new FontFamily("Segoe UI");
             }
         }
         catch
         {
             PersianFont = new FontFamily("Segoe UI");
+            PersianFontLoaded = false;
         }
     }
 
@@ -210,15 +159,20 @@ public static class Ui
 
     public static Button PrimaryButton(string text, RoutedEventHandler click, bool compact = false)
     {
+        double height = compact ? 32 : 38;
         var button = new Button
         {
             Content = text,
+            Height = height,
+            MinHeight = 0,
+            MinWidth = 0,
+            VerticalAlignment = VerticalAlignment.Center,
             Background = new SolidColorBrush(Color.FromArgb(255, 24, 24, 24)),
             Foreground = White,
             BorderBrush = new SolidColorBrush(Color.FromArgb(255, 24, 24, 24)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(compact ? 14 : 20, compact ? 7 : 10, compact ? 14 : 20, compact ? 7 : 10),
+            CornerRadius = new CornerRadius(height / 2),
+            Padding = new Thickness(compact ? 14 : 20, 0, compact ? 14 : 20, 0),
             FontFamily = UiTextFont,
             FontSize = compact ? 12.5 : 14,
             FontWeight = new FontWeight { Weight = 600 },
@@ -233,15 +187,20 @@ public static class Ui
 
     public static Button SecondaryButton(string text, RoutedEventHandler click, bool compact = false)
     {
+        double height = compact ? 32 : 38;
         var button = new Button
         {
             Content = text,
+            Height = height,
+            MinHeight = 0,
+            MinWidth = 0,
+            VerticalAlignment = VerticalAlignment.Center,
             Background = new SolidColorBrush(Color.FromArgb(255, 237, 237, 233)),
             Foreground = Ink,
             BorderBrush = new SolidColorBrush(Color.FromArgb(60, 0, 0, 0)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(compact ? 12 : 18, compact ? 7 : 10, compact ? 12 : 18, compact ? 7 : 10),
+            CornerRadius = new CornerRadius(height / 2),
+            Padding = new Thickness(compact ? 12 : 18, 0, compact ? 12 : 18, 0),
             FontFamily = UiTextFont,
             FontSize = compact ? 12.5 : 14,
             FontWeight = new FontWeight { Weight = 600 },
@@ -261,7 +220,7 @@ public static class Ui
             Child = Text(text, 11, 600, dark ? White : InkSoft),
             Background = dark ? Ink : PillFill,
             CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(9, 4, 9, 4),
+            Padding = new Thickness(10, 4, 10, 4),
             VerticalAlignment = VerticalAlignment.Center
         };
     }

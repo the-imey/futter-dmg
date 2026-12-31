@@ -65,7 +65,6 @@ public sealed class AppModel
     private CancellationTokenSource? _hideCts;
     private CancellationTokenSource? _downloadCts;
     private DateTime _lastProgressNotify = DateTime.MinValue;
-    private bool _microphoneVerified;
 
     public IntPtr TargetWindow => _targetWindow;
     public string LanguageDisplayName => SelectedLanguage?.Name ?? _settings.LanguageCode;
@@ -159,28 +158,8 @@ public sealed class AppModel
     {
         Permissions = new PermissionState
         {
-            Microphone = _microphoneVerified && _audio.IsSupported
+            Microphone = _audio.IsSupported
         };
-        Notify();
-    }
-
-    public async Task TestMicrophoneAsync()
-    {
-        try
-        {
-            var probe = new AudioCapture();
-            probe.Start();
-            await Task.Delay(220);
-            probe.Stop();
-            probe.Dispose();
-            Permissions.Microphone = true;
-            _microphoneVerified = true;
-        }
-        catch
-        {
-            Permissions.Microphone = false;
-            _microphoneVerified = false;
-        }
         Notify();
     }
 
@@ -725,17 +704,15 @@ public sealed class AppModel
         try
         {
             _audio.Start();
-            _microphoneVerified = true;
             if (!Permissions.Microphone)
             {
                 Permissions.Microphone = true;
                 Notify();
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             IsRecording = false;
-            _microphoneVerified = false;
             Permissions.Microphone = false;
             OverlayMode = OverlayMode.Hidden;
             OverlayNotice = "Microphone unavailable. Check Windows Privacy › Microphone.";

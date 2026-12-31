@@ -31,11 +31,12 @@ downloaded from the internet.
 - Windows: single-instance tray app with a low-level keyboard hook, light WinUI 3
   shell, click-through acrylic overlay, native-format audio capture resampled to
   16 kHz, and local JSON history.
-- Overlay on both platforms: 30 x 30 idle circle, horizontal expansion up to
-  225 (also capped at 80% of the work area), wrapping and vertical growth up to
-  120. macOS uses Core Text for bidi-correct Persian/English lines and a
-  3D flip on changed lines; Windows flips the incoming text block. Releasing the
-  shortcut shrinks immediately to the circle before the copied check appears.
+- Overlay: macOS uses a 30 x 30 idle circle expanding up to 225 wide and 120
+  tall; Windows uses the requested 20% larger 36 x 36 circle expanding up to
+  270 x 144 with 40% larger waveform and copy icon. Text wraps before growing
+  vertically, releases shrink immediately to the circle, macOS uses Core Text
+  for bidi-correct lines and changed-line flips, and Windows uses a smooth
+  scale/fade morph transition.
 
 ## Build locally
 
@@ -66,7 +67,7 @@ validation and an atomic self-install in a temporary folder, and emits
 
 Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
-and emits `dist/FUtter-0.1.2-win-x64.zip`. The no-dependency test project under
+and emits `dist/FUtter-0.1.3-win-x64.zip`. The no-dependency test project under
 `windows/FUtter.Tests` checks shortcut migration, overlay metrics and download
 source selection.
 

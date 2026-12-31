@@ -12,5 +12,9 @@
     <Compile Include="..\FUtter\OverlayMetrics.cs" Link="OverlayMetrics.cs" />
     <Compile Include="..\FUtter\ShortcutModel.cs" Link="ShortcutModel.cs" />
     <Compile Include="..\FUtter\DownloadSources.cs" Link="DownloadSources.cs" />
+    <Compile Include="..\FUtter\FontHelper.cs" Link="FontHelper.cs" />
+    <Content Include="..\FUtter\Assets\Fonts\YekanBakhFaNum-VF.ttf" Link="Assets\Fonts\YekanBakhFaNum-VF.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 </Project>

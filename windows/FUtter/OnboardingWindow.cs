@@ -175,7 +175,7 @@ public sealed class OnboardingWindow : Window
         if (_model.SelectedLanguage is { } selected && _model.SelectedPack is { } pack)
         {
             var left = Ui.Column(4);
-            left.Children.Add(Ui.Text($"{selected.NativeName}  ·  {selected.Name}", 20, 600, Ui.Ink, false, Ui.UiFont));
+            left.Children.Add(Ui.Text($"{selected.NativeName}  ·  {selected.Name}", 20, selected.Code == "fa" ? 500 : 600, Ui.Ink, false, selected.Code == "fa" ? Ui.PersianFont : Ui.UiFont));
             left.Children.Add(Ui.Text($"Model pack: {PackDisplayName(pack)}", 12, 500, Ui.InkSoft, true));
             left.Children.Add(Ui.Text($"{pack.Size.FileSize()} download · works offline afterwards", 12, 500, Ui.InkSoft, true));
             if (!string.IsNullOrEmpty(_model.EngineError) && _model.SelectedPackInstalled)
@@ -319,14 +319,13 @@ public sealed class OnboardingWindow : Window
             _model.Permissions.Microphone,
             new List<UIElement>
             {
-                Ui.SecondaryButton("Test microphone", async (_, _) => await _model.TestMicrophoneAsync(), true),
                 Ui.SecondaryButton("Open Settings", (_, _) => _model.OpenMicrophoneSettings(), true)
             }));
 
         content.Children.Add(Ui.Text(
             _model.Permissions.Microphone
-                ? "The microphone is ready. FUtter can run from the system tray and use the shortcut without another system permission."
-                : "Test the microphone now, or finish and enable it later in Settings. No other permission is required on Windows.",
+                ? "A microphone is available. FUtter can run from the system tray and use the shortcut without another system permission."
+                : "No microphone was found. Open Windows Settings › Privacy & security › Microphone, then reopen FUtter.",
             12, 500, Ui.InkSoft, true));
         return content;
     }
@@ -366,7 +365,9 @@ public sealed class OnboardingWindow : Window
 
         var right = Ui.Row(6);
         right.VerticalAlignment = VerticalAlignment.Center;
-        right.Children.Add(Ui.Pill(granted ? "Granted" : "Not tested", dark: granted));
+        var statusPill = Ui.Pill(granted ? "Ready" : "Needs access", dark: granted);
+        statusPill.Height = 32;
+        right.Children.Add(statusPill);
         foreach (var action in actions) right.Children.Add(action);
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);

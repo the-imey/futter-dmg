@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = if ($env:FUTTER_VERSION) { $env:FUTTER_VERSION } else { "0.1.2" }
+$Version = if ($env:FUTTER_VERSION) { $env:FUTTER_VERSION } else { "0.1.3" }
 $Dist = Join-Path $Root "dist"
 $Project = Join-Path $Root "windows\FUtter\FUtter.csproj"
 $PublishDir = Join-Path $Dist "win-x64"

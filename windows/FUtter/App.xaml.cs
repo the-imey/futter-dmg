@@ -64,6 +64,10 @@ public partial class App : Application
 
         var arguments = Environment.GetCommandLineArgs();
         bool uiSelfTest = arguments.Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase);
+        if (uiSelfTest && !Ui.PersianFontLoaded)
+        {
+            throw new InvalidOperationException("Yekan Bakh font was not registered.");
+        }
         if (uiSelfTest)
         {
             // CI opens both window types so broken constructors or XAML fail
