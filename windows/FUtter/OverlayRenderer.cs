@@ -488,12 +488,45 @@ internal sealed class OverlayRenderer : IDisposable
     private CanvasTextFormat EnsureWordFormat()
     {
         if (_wordFormat is not null) return _wordFormat;
-        double fontSize = OverlayMetrics.FontSize * (_isRtl ? 1.3 : 1.0) * _scale;
-        _wordFormat = new CanvasTextFormat
+        if (!_isRtl)
         {
-            FontFamily = _isRtl
-                ? $"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}"
-                : _displayFont,
+            _wordFormat = CreateWordFormat(_displayFont);
+            return _wordFormat;
+        }
+
+        string[] candidates =
+        {
+            $"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
+            $"Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
+            _persianFamily,
+            "Segoe UI"
+        };
+        Exception? lastError = null;
+        foreach (string candidate in candidates)
+        {
+            CanvasTextFormat? format = null;
+            try
+            {
+                format = CreateWordFormat(candidate);
+                using var probe = new CanvasTextLayout(_device!, "ا", format, 512f, 128f);
+                _wordFormat = format;
+                return _wordFormat;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                format?.Dispose();
+            }
+        }
+        throw new InvalidOperationException("Could not select a RTL font for the overlay.", lastError);
+    }
+
+    private CanvasTextFormat CreateWordFormat(string family)
+    {
+        double fontSize = OverlayMetrics.FontSize * (_isRtl ? 1.3 : 1.0) * _scale;
+        return new CanvasTextFormat
+        {
+            FontFamily = family,
             FontSize = (float)Math.Max(1.0, fontSize),
             FontWeight = new Windows.UI.Text.FontWeight { Weight = _isRtl ? (ushort)500 : (ushort)600 },
             Direction = _isRtl
@@ -502,7 +535,6 @@ internal sealed class OverlayRenderer : IDisposable
             WordWrapping = CanvasWordWrapping.NoWrap,
             HorizontalAlignment = CanvasHorizontalAlignment.Left
         };
-        return _wordFormat;
     }
 
     private CanvasTextFormat EnsureNoticeNoWrapFormat()

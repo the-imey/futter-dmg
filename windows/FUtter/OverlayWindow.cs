@@ -389,6 +389,16 @@ public sealed class OverlayWindow : IDisposable
         int widthPx = (int)Math.Ceiling(OverlayMetrics.MaxWidth * scale);
         int heightPx = (int)Math.Ceiling(OverlayMetrics.MaxHeight * scale);
         _renderer.SetFonts(Ui.UiFont.Source, Ui.UiTextFont.Source, Ui.PersianFontFamilyName);
+        try
+        {
+            using var fontSet = new Microsoft.Graphics.Canvas.Text.CanvasFontSet(
+                new Uri("ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf"));
+            OverlayMark("overlay:fontset:" + fontSet.Fonts.Count);
+        }
+        catch (Exception ex)
+        {
+            OverlayMark("overlay:fontset-error: " + ex.GetType().Name + ": " + ex.Message);
+        }
         _renderer.SetSurface(widthPx / scale, heightPx / scale, scale, 1920, 1080, widthPx, heightPx);
         _renderer.SetBackdrop(null, 0, 0);
 
@@ -417,6 +427,27 @@ public sealed class OverlayWindow : IDisposable
     }
 
     private void RenderSelfTestFrame(
+        string label,
+        OverlayMode mode,
+        string text,
+        string? notice,
+        bool rtl,
+        double now,
+        bool requireCenterInk)
+    {
+        try
+        {
+            OverlayMark($"overlay:selftest:{label}:begin");
+            RenderSelfTestFrameCore(label, mode, text, notice, rtl, now, requireCenterInk);
+        }
+        catch (Exception ex)
+        {
+            OverlayMark($"overlay:selftest:{label}:error: {ex}");
+            throw;
+        }
+    }
+
+    private void RenderSelfTestFrameCore(
         string label,
         OverlayMode mode,
         string text,

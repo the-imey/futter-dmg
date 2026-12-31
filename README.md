@@ -40,6 +40,8 @@ downloaded from the internet.
   and Windows draws one antialiased capsule with a blurred backdrop, per-word
   morphing, continuous spring-driven width/height and a waveform icon that
   stays centred before speech and while processing.
+- History cards on both platforms render every transcript in Yekan Bakh, with
+  the transcript text 20% smaller than before (13.6 for RTL, 12 for Latin).
 
 ## Build locally
 
@@ -60,7 +62,7 @@ This compiles the Rust static library for `aarch64-apple-darwin` and
 `AppIcon.icns` from `assets/AppIcon.png`, ad-hoc signs the app, smoke-tests the
 normal window, the quarter-size overlay and its release shrink, shortcut
 validation and an atomic self-install in a temporary folder, and emits
-`dist/FUtter-0.1.3-universal.zip` and `.dmg`.
+`dist/FUtter-0.1.5-universal.zip` and `.dmg`.
 
 ### Windows 11 (x64)
 
@@ -70,7 +72,7 @@ validation and an atomic self-install in a temporary folder, and emits
 
 Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
-and emits `dist/FUtter-0.1.3-win-x64.zip`. The no-dependency test project under
+and emits `dist/FUtter-0.1.5-win-x64.zip`. The no-dependency test project under
 `windows/FUtter.Tests` checks shortcut migration, overlay metrics and motion,
 word layout and download source selection.
 
