@@ -50,7 +50,7 @@ jobs:
     name: Windows 11 x64 build
     runs-on: windows-latest
     env:
-      FUTTER_VERSION: 0.1.1
+      FUTTER_VERSION: 0.1.2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -70,15 +70,17 @@ jobs:
         run: |
           $exe = Join-Path (Get-Location) "dist\win-x64\FUtter.exe"
           if (!(Test-Path $exe)) { throw "Published FUtter.exe was not found" }
-          $process = Start-Process -FilePath $exe -ArgumentList "--background" -PassThru
-          Start-Sleep -Seconds 8
-          if ($process.HasExited) { throw "FUtter exited during startup with code $($process.ExitCode)" }
-          Write-Host "Smoke test: process stayed alive"
-          Stop-Process -Id $process.Id -Force
+          $process = Start-Process -FilePath $exe -ArgumentList "--background","--ui-selftest" -PassThru
+          if (!$process.WaitForExit(20000)) {
+            Stop-Process -Id $process.Id -Force
+            throw "FUtter did not finish the UI self-test within 20 seconds"
+          }
+          if ($process.ExitCode -ne 0) { throw "FUtter UI self-test exited with code $($process.ExitCode)" }
+          Write-Host "Smoke test: main and onboarding windows constructed and app exited cleanly"
       - uses: actions/upload-artifact@v4
         with:
           name: FUtter-Windows-x64
-          path: dist/FUtter-0.1.1-win-x64.zip
+          path: dist/FUtter-0.1.2-win-x64.zip
           if-no-files-found: error
 
   release:
@@ -99,9 +101,9 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-5
+          tag_name: mac-test-build-6
           target_commitish: ${{ github.sha }}
-          name: FUtter test build 0.1.3
+          name: FUtter test build (macOS 0.1.3, Windows 0.1.2)
           prerelease: true
           body: |
             FUtter for macOS (universal: Apple Silicon and Intel) and Windows 11 x64.
@@ -110,8 +112,8 @@ jobs:
 
             The Mac shortcut no longer uses an event tap: modifier shortcuts use passive event monitors and key combinations use a system hotkey, so reserved or previously saved unsafe shortcuts cannot close the app. Long utterances use bidi-correct Core Text rendering. Both platforms now use a 30/225/120 overlay, keep download progress visible across every window, and use the light neutral glass design without an in-app logo.
 
-            Windows captures the microphone's native format and resamples to 16 kHz, uses host-specific download checksums, forces the light theme, and runs as a single tray instance. The model files are downloaded only after you press Download.
+            Windows captures the microphone's native format and resamples to 16 kHz, uses host-specific download checksums, runs as a single tray instance, and now uses an opaque light theme with explicit light title bars and a custom button template so it stays light even when Windows is set to dark mode. Permission rows keep their Test and Open Settings buttons alongside the Granted/Not tested status.
           files: |
             artifacts/FUtter-0.1.3-universal.dmg
             artifacts/FUtter-0.1.3-universal.zip
-            artifacts/FUtter-0.1.1-win-x64.zip
+            artifacts/FUtter-0.1.2-win-x64.zip

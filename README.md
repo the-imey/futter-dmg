@@ -66,7 +66,7 @@ validation and an atomic self-install in a temporary folder, and emits
 
 Requires .NET 8 SDK and Rust stable. The script builds `futter_core.dll`,
 creates `AppIcon.ico` from the same PNG, publishes the unpackaged WinUI 3 app,
-and emits `dist/FUtter-0.1.1-win-x64.zip`. The no-dependency test project under
+and emits `dist/FUtter-0.1.2-win-x64.zip`. The no-dependency test project under
 `windows/FUtter.Tests` checks shortcut migration, overlay metrics and download
 source selection.
 

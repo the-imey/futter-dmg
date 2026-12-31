@@ -62,7 +62,25 @@ public partial class App : Application
             ShowMain();
         };
 
-        bool background = Environment.GetCommandLineArgs().Contains("--background", StringComparer.OrdinalIgnoreCase);
+        var arguments = Environment.GetCommandLineArgs();
+        bool uiSelfTest = arguments.Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase);
+        if (uiSelfTest)
+        {
+            // CI opens both window types so broken constructors or XAML fail
+            // the launch check instead of only checking that a process exists.
+            ShowMain();
+            ShowOnboarding();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                Quit();
+            };
+            timer.Start();
+            return;
+        }
+
+        bool background = arguments.Contains("--background", StringComparer.OrdinalIgnoreCase);
         if (!Model.OnboardingDone)
         {
             ShowOnboarding();

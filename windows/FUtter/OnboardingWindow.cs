@@ -25,7 +25,6 @@ public sealed class OnboardingWindow : Window
     {
         _model = model;
         Title = "Welcome to FUtter";
-        SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _root = new Grid
         {
@@ -33,6 +32,7 @@ public sealed class OnboardingWindow : Window
             RowSpacing = 14
         };
         Ui.PrepareLightRoot(_root);
+        Ui.ApplyLightTitleBar(this);
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -156,6 +156,7 @@ public sealed class OnboardingWindow : Window
         {
             Width = 430,
             HorizontalAlignment = HorizontalAlignment.Left,
+            RequestedTheme = ElementTheme.Light,
             ItemsSource = _languageList.Select(l => $"{l.Name} — {l.NativeName}").ToList(),
             SelectedIndex = _languageList.FindIndex(l => l.Code == _model.LanguageCode)
         };
@@ -252,12 +253,13 @@ public sealed class OnboardingWindow : Window
             Content = grid,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(selected ? (byte)225 : (byte)150, 255, 255, 255)),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(selected ? (byte)120 : (byte)20, 0, 0, 0)),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(selected ? (byte)245 : (byte)230, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(selected ? (byte)170 : (byte)35, 0, 0, 0)),
             BorderThickness = new Thickness(selected ? 1.5 : 1),
             CornerRadius = new CornerRadius(20),
             Padding = new Thickness(18, 16, 18, 16)
         };
+        if (Ui.ButtonStyle is not null) button.Style = Ui.ButtonStyle;
         button.Click += (_, _) => _model.SelectLanguage(language.Code);
         return button;
     }
@@ -277,6 +279,7 @@ public sealed class OnboardingWindow : Window
         {
             Width = 280,
             HorizontalAlignment = HorizontalAlignment.Left,
+            RequestedTheme = ElementTheme.Light,
             ItemsSource = shortcuts.Select(s => s.DisplayName).ToList(),
             SelectedIndex = Array.FindIndex(shortcuts, s => s.Id == _model.Shortcut.Id)
         };
@@ -363,18 +366,12 @@ public sealed class OnboardingWindow : Window
 
         var right = Ui.Row(6);
         right.VerticalAlignment = VerticalAlignment.Center;
-        if (granted)
-        {
-            right.Children.Add(Ui.Pill("Granted", dark: true));
-        }
-        else
-        {
-            foreach (var action in actions) right.Children.Add(action);
-        }
+        right.Children.Add(Ui.Pill(granted ? "Granted" : "Not tested", dark: granted));
+        foreach (var action in actions) right.Children.Add(action);
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);
 
-        return Ui.Card(grid, 14, 18);
+        return Ui.Card(grid, 14, 18, new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)));
     }
 
     private void BuildFooter()

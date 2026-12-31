@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -92,11 +93,60 @@ public static class Ui
                 EndPoint = new Windows.Foundation.Point(1, 1),
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop { Color = Color.FromArgb(228, 250, 250, 249), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(206, 242, 242, 241), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(226, 250, 250, 249), Offset = 1 }
+                    new GradientStop { Color = Color.FromArgb(255, 250, 250, 248), Offset = 0 },
+                    new GradientStop { Color = Color.FromArgb(255, 242, 242, 239), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(255, 247, 247, 245), Offset = 1 }
                 }
             };
+        }
+    }
+
+    public static void ApplyLightTitleBar(Window window)
+    {
+        try
+        {
+            if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+            var bar = window.AppWindow.TitleBar;
+            Color background = Color.FromArgb(255, 246, 246, 244);
+            Color foreground = Color.FromArgb(255, 24, 24, 24);
+            Color hover = Color.FromArgb(255, 232, 232, 229);
+            Color pressed = Color.FromArgb(255, 218, 218, 214);
+            bar.BackgroundColor = background;
+            bar.ForegroundColor = foreground;
+            bar.InactiveBackgroundColor = background;
+            bar.InactiveForegroundColor = Color.FromArgb(255, 105, 105, 102);
+            bar.ButtonBackgroundColor = background;
+            bar.ButtonForegroundColor = foreground;
+            bar.ButtonHoverBackgroundColor = hover;
+            bar.ButtonHoverForegroundColor = foreground;
+            bar.ButtonPressedBackgroundColor = pressed;
+            bar.ButtonPressedForegroundColor = foreground;
+            bar.ButtonInactiveBackgroundColor = background;
+            bar.ButtonInactiveForegroundColor = Color.FromArgb(255, 105, 105, 102);
+        }
+        catch
+        {
+            // Title bar colouring is cosmetic; the light content root still works.
+        }
+    }
+
+    private static Style? _buttonStyle;
+    public static Style? ButtonStyle
+    {
+        get
+        {
+            if (_buttonStyle is null)
+            {
+                try
+                {
+                    _buttonStyle = Application.Current?.Resources["FutterButtonStyle"] as Style;
+                }
+                catch
+                {
+                    _buttonStyle = null;
+                }
+            }
+            return _buttonStyle;
         }
     }
 
@@ -163,15 +213,20 @@ public static class Ui
         var button = new Button
         {
             Content = text,
-            Background = Ink,
+            Background = new SolidColorBrush(Color.FromArgb(255, 24, 24, 24)),
             Foreground = White,
-            BorderThickness = new Thickness(0),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(255, 24, 24, 24)),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(20),
             Padding = new Thickness(compact ? 14 : 20, compact ? 7 : 10, compact ? 14 : 20, compact ? 7 : 10),
             FontFamily = UiTextFont,
             FontSize = compact ? 12.5 : 14,
-            FontWeight = new FontWeight { Weight = 600 }
+            FontWeight = new FontWeight { Weight = 600 },
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
         };
+        var style = ButtonStyle;
+        if (style is not null) button.Style = style;
         button.Click += click;
         return button;
     }
@@ -181,16 +236,20 @@ public static class Ui
         var button = new Button
         {
             Content = text,
-            Background = new SolidColorBrush(Color.FromArgb(198, 255, 255, 255)),
+            Background = new SolidColorBrush(Color.FromArgb(255, 237, 237, 233)),
             Foreground = Ink,
-            BorderBrush = CardStroke,
+            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(20),
             Padding = new Thickness(compact ? 12 : 18, compact ? 7 : 10, compact ? 12 : 18, compact ? 7 : 10),
             FontFamily = UiTextFont,
             FontSize = compact ? 12.5 : 14,
-            FontWeight = new FontWeight { Weight = 600 }
+            FontWeight = new FontWeight { Weight = 600 },
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
         };
+        var style = ButtonStyle;
+        if (style is not null) button.Style = style;
         button.Click += click;
         return button;
     }

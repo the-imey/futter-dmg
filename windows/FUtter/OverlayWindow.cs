@@ -47,12 +47,11 @@ public sealed class OverlayWindow : Window
         _model = model;
         Title = "FUtter Overlay";
         ExtendsContentIntoTitleBar = true;
-        SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _root = new Grid
         {
             RequestedTheme = ElementTheme.Light,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+            Background = new SolidColorBrush(Color.FromArgb(255, 247, 247, 245))
         };
 
         _capsule = new Border
@@ -65,9 +64,9 @@ public sealed class OverlayWindow : Window
                 EndPoint = new Point(1, 1),
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop { Color = Color.FromArgb(238, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(214, 255, 255, 255), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(230, 255, 255, 255), Offset = 1 }
+                    new GradientStop { Color = Color.FromArgb(255, 255, 255, 255), Offset = 0 },
+                    new GradientStop { Color = Color.FromArgb(255, 246, 246, 243), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(255, 253, 253, 252), Offset = 1 }
                 }
             },
             BorderBrush = new LinearGradientBrush
@@ -76,9 +75,9 @@ public sealed class OverlayWindow : Window
                 EndPoint = new Point(1, 1),
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop { Color = Color.FromArgb(246, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(100, 255, 255, 255), Offset = 0.55 },
-                    new GradientStop { Color = Color.FromArgb(22, 0, 0, 0), Offset = 1 }
+                    new GradientStop { Color = Color.FromArgb(255, 255, 255, 255), Offset = 0 },
+                    new GradientStop { Color = Color.FromArgb(255, 240, 240, 236), Offset = 0.55 },
+                    new GradientStop { Color = Color.FromArgb(255, 226, 226, 222), Offset = 1 }
                 }
             },
             BorderThickness = new Thickness(0.6),

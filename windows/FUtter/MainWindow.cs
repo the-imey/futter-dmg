@@ -25,10 +25,10 @@ public sealed class MainWindow : Window
     {
         _model = model;
         Title = "FUtter";
-        SystemBackdrop = new DesktopAcrylicBackdrop();
-        Ui.PrepareLightRoot(_root);
 
         _root = new Grid();
+        Ui.PrepareLightRoot(_root);
+        Ui.ApplyLightTitleBar(this);
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -183,6 +183,7 @@ public sealed class MainWindow : Window
             CornerRadius = new CornerRadius(13),
             Padding = new Thickness(12, 9, 12, 9)
         };
+        if (Ui.ButtonStyle is not null) button.Style = Ui.ButtonStyle;
         button.Click += (_, _) =>
         {
             _tab = tab;
@@ -215,6 +216,7 @@ public sealed class MainWindow : Window
                     PrimaryButtonText = "Clear",
                     CloseButtonText = "Cancel",
                     DefaultButton = ContentDialogButton.Close,
+                    RequestedTheme = ElementTheme.Light,
                     XamlRoot = _root.XamlRoot
                 };
                 var result = await dialog.ShowAsync();
@@ -282,13 +284,14 @@ public sealed class MainWindow : Window
 
         var button = new Button
         {
-            Content = Ui.Card(stack, 16, 18, new SolidColorBrush(Windows.UI.Color.FromArgb(copied ? (byte)225 : (byte)165, 255, 255, 255))),
+            Content = Ui.Card(stack, 16, 18, new SolidColorBrush(Windows.UI.Color.FromArgb(copied ? (byte)245 : (byte)225, 255, 255, 255))),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0)
         };
+        if (Ui.ButtonStyle is not null) button.Style = Ui.ButtonStyle;
         button.Click += (_, _) => _model.CopyHistory(entry);
         var flyout = new MenuFlyout();
         var copyItem = new MenuFlyoutItem { Text = "Copy" };
@@ -342,6 +345,7 @@ public sealed class MainWindow : Window
         var combo = new ComboBox
         {
             Width = 260,
+            RequestedTheme = ElementTheme.Light,
             ItemsSource = _languageList.Select(l => $"{l.Name} — {l.NativeName}").ToList(),
             SelectedIndex = _languageList.FindIndex(l => l.Code == _model.LanguageCode)
         };
@@ -404,6 +408,7 @@ public sealed class MainWindow : Window
         {
             Width = 280,
             HorizontalAlignment = HorizontalAlignment.Left,
+            RequestedTheme = ElementTheme.Light,
             ItemsSource = _shortcuts.Select(s => s.DisplayName).ToList(),
             SelectedIndex = Array.FindIndex(_shortcuts, s => s.Id == _model.Shortcut.Id)
         };
@@ -431,7 +436,7 @@ public sealed class MainWindow : Window
         Grid.SetColumn(text, 0);
         row.Children.Add(text);
         _updatingToggle = true;
-        var toggle = new ToggleSwitch { IsOn = _model.StartAtLogin, OnContent = "", OffContent = "" };
+        var toggle = new ToggleSwitch { IsOn = _model.StartAtLogin, OnContent = "", OffContent = "", RequestedTheme = ElementTheme.Light };
         toggle.Toggled += (_, _) =>
         {
             if (_updatingToggle) return;
@@ -474,21 +479,15 @@ public sealed class MainWindow : Window
         var label = Ui.Text(title, 13, 600);
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
-        if (granted)
-        {
-            var pill = Ui.Pill("Granted", true);
-            Grid.SetColumn(pill, 2);
-            grid.Children.Add(pill);
-        }
-        else
-        {
-            var row = Ui.Row(6);
-            foreach (var action in actions) row.Children.Add(action);
-            if (actions.Count == 0) row.Children.Add(Ui.Pill("Needs access"));
-            Grid.SetColumn(row, 2);
-            grid.Children.Add(row);
-        }
-        return Ui.Card(grid, 11, 14, new SolidColorBrush(Windows.UI.Color.FromArgb(150, 255, 255, 255)));
+        var right = Ui.Row(6);
+        right.VerticalAlignment = VerticalAlignment.Center;
+        right.Children.Add(Ui.Pill(granted ? "Granted" : "Not tested", dark: granted));
+        // Keep the action buttons available so the microphone can be tested or
+        // Settings opened again at any time.
+        foreach (var action in actions) right.Children.Add(action);
+        Grid.SetColumn(right, 2);
+        grid.Children.Add(right);
+        return Ui.Card(grid, 11, 14, new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)));
     }
 
     private UIElement BuildStorageSettings()
@@ -511,7 +510,7 @@ public sealed class MainWindow : Window
     {
         var row = Ui.Column(3);
         row.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
-        row.Children.Add(Ui.Text("Version 0.1.1", 13, 600));
+        row.Children.Add(Ui.Text("Version 0.1.2", 13, 600));
         row.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
         return row;
     }
