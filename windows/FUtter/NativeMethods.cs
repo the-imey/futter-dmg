@@ -407,6 +407,24 @@ internal static class NativeMethods
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     internal static extern int AddFontResourceExW(string lpszFilename, uint fl, IntPtr pdv);
 
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool RemoveFontResourceExW(string lpszFilename, uint fl, IntPtr pdv);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern IntPtr SendMessageTimeoutW(
+        IntPtr hWnd,
+        uint msg,
+        IntPtr wParam,
+        IntPtr lParam,
+        uint flags,
+        uint timeout,
+        out IntPtr result);
+
+    internal const uint WM_FONTCHANGE = 0x001D;
+    internal const uint SMTO_ABORTIFHUNG = 0x0002;
+    internal static readonly IntPtr HWND_BROADCAST = new(0xFFFF);
+
     internal static readonly IntPtr HWND_TOPMOST = new(-1);
 
     [DllImport("user32.dll")]

@@ -96,6 +96,7 @@ public static class Ui
     public static string PersianFontFamilyName { get; private set; } = "Segoe UI";
 
     public static bool PersianFontLoaded { get; private set; }
+    private static string? _registeredFontPath;
 
     public static void RegisterFonts()
     {
@@ -104,7 +105,14 @@ public static class Ui
             string path = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "YekanBakhFaNum-VF.ttf");
             if (File.Exists(path))
             {
-                NativeMethods.AddFontResourceExW(path, 0x10, IntPtr.Zero);
+                // A session font added with flags 0 is visible to DirectWrite in
+                // unpackaged WinUI apps, where ms-appx font URIs are not.
+                int added = NativeMethods.AddFontResourceExW(path, 0, IntPtr.Zero);
+                if (added > 0)
+                {
+                    _registeredFontPath = path;
+                    BroadcastFontChange();
+                }
                 string family = FontHelper.ReadFamilyName(path);
                 if (string.IsNullOrWhiteSpace(family) || family == "Segoe UI")
                 {
@@ -137,6 +145,33 @@ public static class Ui
             PersianFont = new FontFamily("Segoe UI");
             PersianFontFamilyName = "Segoe UI";
             PersianFontLoaded = false;
+        }
+    }
+
+    public static void UnregisterFonts()
+    {
+        if (_registeredFontPath is null) return;
+        NativeMethods.RemoveFontResourceExW(_registeredFontPath, 0, IntPtr.Zero);
+        _registeredFontPath = null;
+        BroadcastFontChange();
+    }
+
+    private static void BroadcastFontChange()
+    {
+        try
+        {
+            NativeMethods.SendMessageTimeoutW(
+                NativeMethods.HWND_BROADCAST,
+                NativeMethods.WM_FONTCHANGE,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                NativeMethods.SMTO_ABORTIFHUNG,
+                1000,
+                out _);
+        }
+        catch
+        {
+            // Broadcasting is best effort; the local font table is already updated.
         }
     }
 

@@ -219,6 +219,7 @@ public partial class App : Application
         _overlay = null;
         _main?.Close();
         _onboarding?.Close();
+        Ui.UnregisterFonts();
         Exit();
     }
 }
