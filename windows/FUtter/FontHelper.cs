@@ -33,6 +33,10 @@ public static class FontHelper
             int count = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
             int stringOffset = BinaryPrimitives.ReadUInt16BigEndian(reader.ReadBytes(2));
             long stringsBase = nameOffset + stringOffset;
+            string? preferredTypographic = null;
+            string? preferredLegacy = null;
+            string? anyTypographic = null;
+            string? anyLegacy = null;
             string? fallback = null;
             for (int i = 0; i < count; i++)
             {
@@ -49,10 +53,24 @@ public static class FontHelper
                 stream.Position = end;
                 string? value = platform == 3 ? Encoding.BigEndianUnicode.GetString(data) : Encoding.ASCII.GetString(data);
                 if (string.IsNullOrWhiteSpace(value)) continue;
-                if (platform == 3 && language == 0x0409) return value;
-                fallback ??= value;
+                if (platform == 3 && language == 0x0409)
+                {
+                    if (nameId == 16) preferredTypographic ??= value;
+                    else preferredLegacy ??= value;
+                }
+                else if (platform == 3)
+                {
+                    if (nameId == 16) anyTypographic ??= value;
+                    else anyLegacy ??= value;
+                }
+                else
+                {
+                    fallback ??= value;
+                }
             }
-            return fallback ?? "";
+            // DirectWrite and WinUI resolve the typographic family (name ID 16)
+            // first; fall back to the legacy family (name ID 1) when absent.
+            return preferredTypographic ?? anyTypographic ?? preferredLegacy ?? anyLegacy ?? fallback ?? "";
         }
         catch
         {

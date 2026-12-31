@@ -39,8 +39,10 @@ internal sealed class OverlayRenderer : IDisposable
     private string _textFont = "Segoe UI Variable Text";
     private string _persianFamily = "Segoe UI";
     private string _rtlFontSelection = "";
+    private readonly List<string> _rtlFontAttempts = new();
 
     public string RtlFontSelection => _rtlFontSelection;
+    public string RtlFontAttempts => string.Join(" | ", _rtlFontAttempts);
 
     private int _widthPx;
     private int _heightPx;
@@ -497,14 +499,25 @@ internal sealed class OverlayRenderer : IDisposable
             return _wordFormat;
         }
 
-        string[] candidates =
+        var candidates = new List<string>();
+        try
         {
-            _persianFamily,
-            $"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
-            $"Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
-            "Segoe UI"
-        };
+            var families = CanvasTextFormat.GetSystemFontFamilies();
+            string? detected = families.FirstOrDefault(
+                    f => string.Equals(f, _persianFamily, StringComparison.OrdinalIgnoreCase))
+                ?? families.FirstOrDefault(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(detected)) candidates.Add(detected);
+        }
+        catch
+        {
+            // Fall through to the font-file URI candidates below.
+        }
+        candidates.Add($"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}");
+        candidates.Add($"Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}");
+        candidates.Add(_persianFamily);
+        candidates.Add("Segoe UI");
         Exception? lastError = null;
+        _rtlFontAttempts.Clear();
         foreach (string candidate in candidates)
         {
             CanvasTextFormat? format = null;
@@ -513,12 +526,14 @@ internal sealed class OverlayRenderer : IDisposable
                 format = CreateWordFormat(candidate);
                 using var probe = new CanvasTextLayout(_device!, "ا", format, 512f, 128f);
                 _rtlFontSelection = candidate;
+                _rtlFontAttempts.Add(candidate + "=ok");
                 _wordFormat = format;
                 return _wordFormat;
             }
             catch (Exception ex)
             {
                 lastError = ex;
+                _rtlFontAttempts.Add(candidate + "=" + ex.GetType().Name + ": " + ex.Message);
                 format?.Dispose();
             }
         }

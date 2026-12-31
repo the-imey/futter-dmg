@@ -110,6 +110,18 @@ public static class Ui
                 {
                     family = "Yekan Bakh FaNum";
                 }
+                try
+                {
+                    var families = Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies();
+                    string? detected = families.FirstOrDefault(
+                            f => string.Equals(f, family, StringComparison.OrdinalIgnoreCase))
+                        ?? families.FirstOrDefault(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrWhiteSpace(detected)) family = detected;
+                }
+                catch
+                {
+                    // Keep the name-table family name when Win2D cannot enumerate fonts here.
+                }
                 PersianFont = new FontFamily(family);
                 PersianFontFamilyName = family;
                 PersianFontLoaded = true;

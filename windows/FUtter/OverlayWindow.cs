@@ -393,7 +393,7 @@ public sealed class OverlayWindow : IDisposable
         {
             var families = Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies();
             bool hasYekan = families.Any(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase));
-            OverlayMark($"overlay:fontfamilies:yekan={hasYekan}:count={families.Count}");
+            OverlayMark($"overlay:fontfamilies:yekan={hasYekan}:count={families.Count()}");
         }
         catch (Exception ex)
         {
@@ -423,6 +423,7 @@ public sealed class OverlayWindow : IDisposable
             false);
         RenderSelfTestFrame("notice", OverlayMode.Hidden, "", "No speech detected", false, now, false);
         OverlayMark("overlay:rtlfont:" + _renderer.RtlFontSelection);
+        OverlayMark("overlay:rtlfont-attempts:" + _renderer.RtlFontAttempts);
         _renderer.ResetForHidden();
         OverlayMark("overlay:selftest:ok");
     }
