@@ -80,6 +80,8 @@ jobs:
             if (Test-Path $log) { Write-Host "--- UI selftest stages ---"; Get-Content $log }
             throw "FUtter UI self-test exited with code $($process.ExitCode)"
           }
+          $log = Join-Path $env:TEMP "futter-selftest.log"
+          if (Test-Path $log) { Write-Host "--- UI selftest stages ---"; Get-Content $log }
           Write-Host "Smoke test: overlay renderer, main and onboarding windows constructed and app exited cleanly"
       - uses: actions/upload-artifact@v4
         with:

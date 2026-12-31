@@ -391,13 +391,13 @@ public sealed class OverlayWindow : IDisposable
         _renderer.SetFonts(Ui.UiFont.Source, Ui.UiTextFont.Source, Ui.PersianFontFamilyName);
         try
         {
-            using var fontSet = new Microsoft.Graphics.Canvas.Text.CanvasFontSet(
-                new Uri("ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf"));
-            OverlayMark("overlay:fontset:" + fontSet.Fonts.Count);
+            var families = Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies();
+            bool hasYekan = families.Any(f => f.Contains("Yekan", StringComparison.OrdinalIgnoreCase));
+            OverlayMark($"overlay:fontfamilies:yekan={hasYekan}:count={families.Count}");
         }
         catch (Exception ex)
         {
-            OverlayMark("overlay:fontset-error: " + ex.GetType().Name + ": " + ex.Message);
+            OverlayMark("overlay:fontfamilies-error: " + ex.GetType().Name + ": " + ex.Message);
         }
         _renderer.SetSurface(widthPx / scale, heightPx / scale, scale, 1920, 1080, widthPx, heightPx);
         _renderer.SetBackdrop(null, 0, 0);
@@ -422,6 +422,7 @@ public sealed class OverlayWindow : IDisposable
             now,
             false);
         RenderSelfTestFrame("notice", OverlayMode.Hidden, "", "No speech detected", false, now, false);
+        OverlayMark("overlay:rtlfont:" + _renderer.RtlFontSelection);
         _renderer.ResetForHidden();
         OverlayMark("overlay:selftest:ok");
     }

@@ -38,6 +38,9 @@ internal sealed class OverlayRenderer : IDisposable
     private string _displayFont = "Segoe UI Variable Display";
     private string _textFont = "Segoe UI Variable Text";
     private string _persianFamily = "Segoe UI";
+    private string _rtlFontSelection = "";
+
+    public string RtlFontSelection => _rtlFontSelection;
 
     private int _widthPx;
     private int _heightPx;
@@ -496,9 +499,9 @@ internal sealed class OverlayRenderer : IDisposable
 
         string[] candidates =
         {
+            _persianFamily,
             $"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
             $"Assets/Fonts/YekanBakhFaNum-VF.ttf#{_persianFamily}",
-            _persianFamily,
             "Segoe UI"
         };
         Exception? lastError = null;
@@ -509,6 +512,7 @@ internal sealed class OverlayRenderer : IDisposable
             {
                 format = CreateWordFormat(candidate);
                 using var probe = new CanvasTextLayout(_device!, "ا", format, 512f, 128f);
+                _rtlFontSelection = candidate;
                 _wordFormat = format;
                 return _wordFormat;
             }
@@ -935,12 +939,6 @@ internal sealed class OverlayRenderer : IDisposable
 
     private void DisposeTextResources()
     {
-        _wordFormat?.Dispose();
-        _wordFormat = null;
-        _noticeNoWrapFormat?.Dispose();
-        _noticeNoWrapFormat = null;
-        _noticeWrapFormat?.Dispose();
-        _noticeWrapFormat = null;
         DisposeNoticeLayout();
         foreach (var entry in _wordCache.Values)
         {
@@ -948,6 +946,12 @@ internal sealed class OverlayRenderer : IDisposable
         }
         _wordCache.Clear();
         _arrangement = WordArrangement.Empty;
+        _wordFormat?.Dispose();
+        _wordFormat = null;
+        _noticeNoWrapFormat?.Dispose();
+        _noticeNoWrapFormat = null;
+        _noticeWrapFormat?.Dispose();
+        _noticeWrapFormat = null;
     }
 
     private void DisposeNoticeLayout()

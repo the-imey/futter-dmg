@@ -110,7 +110,7 @@ public static class Ui
                 {
                     family = "Yekan Bakh FaNum";
                 }
-                PersianFont = new FontFamily($"ms-appx:///Assets/Fonts/YekanBakhFaNum-VF.ttf#{family}");
+                PersianFont = new FontFamily(family);
                 PersianFontFamilyName = family;
                 PersianFontLoaded = true;
             }
