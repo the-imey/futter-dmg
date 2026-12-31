@@ -176,9 +176,13 @@ extension OverlayMetrics {
         )
         let textWidth = ceil(layout.width)
         let textHeight = ceil(layout.height)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let isSingleLine = textHeight <= lineHeight + 1
         let nonTextWidth = horizontalPadding + smallWaveSize + contentSpacing
         let width = max(baseHeight, min(maxWidth, textWidth + nonTextWidth))
-        let height = max(baseHeight, min(maxHeight, textHeight + verticalPadding))
+        let height = isSingleLine
+            ? baseHeight
+            : max(baseHeight, min(maxHeight, textHeight + verticalPadding))
         return (width, height)
     }
 

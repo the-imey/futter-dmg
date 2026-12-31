@@ -38,23 +38,46 @@ public static class PixelIcon
 
     public static Microsoft.UI.Xaml.Shapes.Path Create(string name, double size, Brush? brush = null)
     {
-        return new Microsoft.UI.Xaml.Shapes.Path
+        try
         {
-            Data = Parse(name, size),
-            Fill = brush ?? Ui.Ink,
-            Width = size,
-            Height = size,
-            Stretch = Stretch.None,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 }
-        };
+            return new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Data = Parse(name, size),
+                Fill = brush ?? Ui.Ink,
+                Width = size,
+                Height = size,
+                Stretch = Stretch.None,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                RenderTransformOrigin = new Point(0.5, 0.5),
+                RenderTransform = new ScaleTransform { ScaleX = 1, ScaleY = 1 }
+            };
+        }
+        catch (Exception ex)
+        {
+            if (Environment.GetCommandLineArgs().Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    File.AppendAllText(
+                        Path.Combine(Path.GetTempPath(), "futter-selftest.log"),
+                        $"pixelicon {name} failed: {ex}\n");
+                }
+                catch
+                {
+                }
+            }
+            throw;
+        }
     }
 
     private static PathGeometry Parse(string name, double size)
     {
-        var geometry = new PathGeometry { FillRule = FillRule.Nonzero };
+        var geometry = new PathGeometry
+        {
+            FillRule = FillRule.Nonzero,
+            Figures = new PathFigureCollection()
+        };
         if (!Paths.TryGetValue(name, out string? data)) return geometry;
         double scale = size / 24.0;
         var tokens = Tokenize(data);
@@ -68,7 +91,13 @@ public static class PixelIcon
         {
             if (figure is null)
             {
-                figure = new PathFigure { StartPoint = Map(x, y), IsClosed = false, IsFilled = true };
+                figure = new PathFigure
+                {
+                    StartPoint = Map(x, y),
+                    IsClosed = false,
+                    IsFilled = true,
+                    Segments = new PathSegmentCollection()
+                };
                 geometry.Figures.Add(figure);
                 startX = x;
                 startY = y;
@@ -106,7 +135,13 @@ public static class PixelIcon
                     double y = double.Parse(tokens[index++], System.Globalization.CultureInfo.InvariantCulture);
                     cx = x + (relative ? cx : 0);
                     cy = y + (relative ? cy : 0);
-                    figure = new PathFigure { StartPoint = Map(cx, cy), IsClosed = false, IsFilled = true };
+                    figure = new PathFigure
+                    {
+                        StartPoint = Map(cx, cy),
+                        IsClosed = false,
+                        IsFilled = true,
+                        Segments = new PathSegmentCollection()
+                    };
                     geometry.Figures.Add(figure);
                     startX = cx;
                     startY = cy;

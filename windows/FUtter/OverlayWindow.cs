@@ -84,12 +84,14 @@ public sealed class OverlayWindow : Window
                 OverlayMetrics.HorizontalPadding / 2,
                 OverlayMetrics.VerticalPadding / 4)
         };
+        OverlayMark("overlay:capsule");
 
         _contentGrid = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
+        OverlayMark("overlay:grid");
 
         _waveLarge = PixelIcon.Create("audio-waveform", OverlayMetrics.LargeWaveSize, Ui.Ink);
         OverlayMark("overlay:wave-large");
