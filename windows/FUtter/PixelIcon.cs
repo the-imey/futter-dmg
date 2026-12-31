@@ -201,6 +201,12 @@ public static class PixelIcon
                     current.Clear();
                 }
             }
+            else if ((ch is '-' or '+') && current.Length > 0)
+            {
+                tokens.Add(current.ToString());
+                current.Clear();
+                current.Append(ch);
+            }
             else
             {
                 current.Append(ch);

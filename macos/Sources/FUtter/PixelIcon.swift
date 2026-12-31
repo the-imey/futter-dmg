@@ -118,6 +118,10 @@ enum PixelIconPath {
                     tokens.append(current)
                     current = ""
                 }
+            } else if (character == "-" || character == "+") && !current.isEmpty {
+                tokens.append(current)
+                current = ""
+                current.append(character)
             } else {
                 current.append(character)
             }
