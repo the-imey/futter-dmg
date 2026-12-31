@@ -188,15 +188,16 @@ final class AudioCapture {
         let input = engine.inputNode
         if let uid = preferredUID, let deviceID = MicrophoneDevices.deviceID(forUID: uid) {
             var selected = deviceID
-            let unit = input.audioUnit
-            _ = AudioUnitSetProperty(
-                unit,
-                kAudioOutputUnitProperty_CurrentDevice,
-                kAudioUnitScope_Global,
-                0,
-                &selected,
-                UInt32(MemoryLayout<AudioDeviceID>.size)
-            )
+            if let unit = input.audioUnit {
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioOutputUnitProperty_CurrentDevice,
+                    kAudioUnitScope_Global,
+                    0,
+                    &selected,
+                    UInt32(MemoryLayout<AudioDeviceID>.size)
+                )
+            }
         }
         let format = input.inputFormat(forBus: 0)
         guard format.channelCount > 0, format.sampleRate > 0 else { throw AudioCaptureError.noInput }

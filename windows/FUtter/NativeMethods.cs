@@ -106,6 +106,56 @@ internal static class NativeMethods
         public RECT rcCaret;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ACCENTPOLICY
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public int GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINCOMPATTRDATA
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("user32.dll")]
+    internal static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINCOMPATTRDATA data);
+
+    internal static void EnableAcrylic(IntPtr hwnd)
+    {
+        try
+        {
+            var policy = new ACCENTPOLICY
+            {
+                AccentState = 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
+                AccentFlags = 2,
+                GradientColor = unchecked((int)0x40F7F7F5), // AABBGGRR: light tint, 25% alpha
+                AnimationId = 0
+            };
+            int size = Marshal.SizeOf<ACCENTPOLICY>();
+            IntPtr ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(policy, ptr, false);
+                var data = new WINCOMPATTRDATA { Attribute = 19, Data = ptr, SizeOfData = size };
+                SetWindowCompositionAttribute(hwnd, ref data);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+        }
+        catch
+        {
+            // Older or remote sessions may not support acrylic; the white capsule still renders.
+        }
+    }
+
     internal const uint MONITOR_DEFAULTTONEAREST = 2;
 
     [DllImport("user32.dll")]

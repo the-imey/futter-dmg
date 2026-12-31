@@ -23,20 +23,44 @@ public partial class App : Application
         Instance = this;
     }
 
+    private static void SelfTestMark(string message)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "futter-selftest.log"), message + "\n");
+        }
+        catch
+        {
+            // Logging is only a CI diagnostic aid.
+        }
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var dispatcher = DispatcherQueue.GetForCurrentThread();
+        var arguments = Environment.GetCommandLineArgs();
+        bool uiSelfTest = arguments.Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase);
+        if (uiSelfTest)
+        {
+            try { File.Delete(Path.Combine(Path.GetTempPath(), "futter-selftest.log")); } catch { }
+            SelfTestMark("start");
+        }
         if (!ClaimSingleInstance(dispatcher))
         {
             Environment.Exit(0);
             return;
         }
+        if (uiSelfTest) SelfTestMark("instance");
 
         Ui.RegisterFonts();
+        if (uiSelfTest) SelfTestMark("fonts" + (Ui.PersianFontLoaded ? ":ok" : ":missing"));
         Model = new AppModel(dispatcher);
+        if (uiSelfTest) SelfTestMark("model");
         Model.Bootstrap();
+        if (uiSelfTest) SelfTestMark("bootstrap");
 
         _overlay = new OverlayWindow(Model);
+        if (uiSelfTest) SelfTestMark("overlay");
         _lastTip = TipText();
         _tray = new TrayIcon(
             _overlay.Hwnd,
@@ -46,6 +70,7 @@ public partial class App : Application
             Quit,
             () => "Language: " + Model.LanguageDisplayName,
             () => Model.TrayStatus);
+        if (uiSelfTest) SelfTestMark("tray");
         Model.StateChanged += () =>
         {
             string tip = TipText();
@@ -62,8 +87,6 @@ public partial class App : Application
             ShowMain();
         };
 
-        var arguments = Environment.GetCommandLineArgs();
-        bool uiSelfTest = arguments.Contains("--ui-selftest", StringComparer.OrdinalIgnoreCase);
         if (uiSelfTest && !Ui.PersianFontLoaded)
         {
             throw new InvalidOperationException("Yekan Bakh font was not registered.");
@@ -72,12 +95,17 @@ public partial class App : Application
         {
             // CI opens both window types so broken constructors or XAML fail
             // the launch check instead of only checking that a process exists.
+            SelfTestMark("main:start");
             ShowMain();
+            SelfTestMark("main:done");
+            SelfTestMark("onboarding:start");
             ShowOnboarding();
+            SelfTestMark("onboarding:done");
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timer.Tick += (_, _) =>
             {
                 timer.Stop();
+                SelfTestMark("quit");
                 Quit();
             };
             timer.Start();

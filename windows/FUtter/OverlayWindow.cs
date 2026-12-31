@@ -47,7 +47,6 @@ public sealed class OverlayWindow : Window
         _model = model;
         Title = "FUtter Overlay";
         ExtendsContentIntoTitleBar = true;
-        SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _root = new Grid
         {
@@ -59,7 +58,7 @@ public sealed class OverlayWindow : Window
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Background = new SolidColorBrush(Color.FromArgb(182, 255, 255, 255)),
+            Background = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(OverlayMetrics.BaseHeight / 2),
@@ -161,6 +160,7 @@ public sealed class OverlayWindow : Window
             NativeMethods.HWND_TOPMOST,
             0, 0, 0, 0,
             NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
+        NativeMethods.EnableAcrylic(_hwnd);
         AppWindow.MoveAndResize(new RectInt32(
             0, 0,
             Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight)),
