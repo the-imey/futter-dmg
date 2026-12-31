@@ -184,6 +184,7 @@ internal sealed class BackdropCapture : IDisposable
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
         Marshal.Copy(_bits, _buffer, 0, _buffer.Length);
+        for (int i = 3; i < _buffer.Length; i += 4) _buffer[i] = 255;
         return _buffer;
     }
 

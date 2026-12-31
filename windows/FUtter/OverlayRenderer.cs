@@ -166,7 +166,7 @@ internal sealed class OverlayRenderer : IDisposable
                 height,
                 DirectXPixelFormat.B8G8R8A8UIntNormalized,
                 96f,
-                CanvasAlphaMode.Ignore);
+                CanvasAlphaMode.Premultiplied);
         }
         catch
         {
@@ -294,7 +294,7 @@ internal sealed class OverlayRenderer : IDisposable
 
         using (var drawing = _target.CreateDrawingSession())
         {
-            drawing.Clear(Colors.Transparent);
+            drawing.Clear(Color.FromArgb(0, 0, 0, 0));
             if (_showT > 0.0005) DrawScene(drawing, now);
         }
 
@@ -446,8 +446,8 @@ internal sealed class OverlayRenderer : IDisposable
 
         var measureFormat = EnsureNoticeNoWrapFormat();
         var measure = new CanvasTextLayout(_device, _notice, measureFormat, 8192f, 1024f);
-        float widthPx = measure.LayoutBounds.Width;
-        if (widthPx <= 0) widthPx = measure.LayoutBoundsIncludingTrailingWhitespace.Width;
+        float widthPx = (float)measure.LayoutBounds.Width;
+        if (widthPx <= 0) widthPx = (float)measure.LayoutBoundsIncludingTrailingWhitespace.Width;
         if (widthPx <= 0) widthPx = (float)(OverlayMetrics.NoticeFontSize * _scale * Math.Max(1, _notice.Length) * 0.55);
         double naturalWidth = widthPx / _scale;
         double lineHeight = MeasureLineHeight(measure) / _scale;
@@ -541,8 +541,8 @@ internal sealed class OverlayRenderer : IDisposable
         if (_device is null) throw new InvalidOperationException("No Win2D device.");
         var format = EnsureWordFormat();
         var layout = new CanvasTextLayout(_device, text, format, 4096f, 512f);
-        float widthPx = layout.LayoutBounds.Width;
-        if (widthPx <= 0) widthPx = layout.LayoutBoundsIncludingTrailingWhitespace.Width;
+        float widthPx = (float)layout.LayoutBounds.Width;
+        if (widthPx <= 0) widthPx = (float)layout.LayoutBoundsIncludingTrailingWhitespace.Width;
         double fontSize = OverlayMetrics.FontSize * (_isRtl ? 1.3 : 1.0) * _scale;
         if (widthPx <= 0) widthPx = (float)(fontSize * Math.Max(1, text.Length) * 0.55);
         float linePx = MeasureLineHeight(layout);
@@ -566,7 +566,7 @@ internal sealed class OverlayRenderer : IDisposable
             foreach (var line in metrics) total += line.Height;
             return total;
         }
-        return layout.LayoutBounds.Height > 0 ? layout.LayoutBounds.Height : 0;
+        return layout.LayoutBounds.Height > 0 ? (float)layout.LayoutBounds.Height : 0f;
     }
 
     private void DrawScene(CanvasDrawingSession drawing, double now)
@@ -609,7 +609,7 @@ internal sealed class OverlayRenderer : IDisposable
                 BlurAmount = BackdropBlurLogical * (float)s,
                 BorderMode = EffectBorderMode.Hard
             };
-            drawing.DrawImage(blur, new Windows.Foundation.Rect(0, 0, _widthPx, _heightPx));
+            drawing.DrawImage(blur, new Vector2(0, 0));
         }
 
         drawing.FillGeometry(geometry, WhiteColor);
@@ -689,8 +689,9 @@ internal sealed class OverlayRenderer : IDisposable
             : rowX + waveSize / 2.0;
         double textLeft = _isRtl ? rowX : rowX + waveSize + spacing;
         double textTopFromCenter = centerY - blockHeight / 2.0;
-        double textTopFromPadding = y + OverlayMetrics.VerticalPadding / 2.0;
-        double textTop = Math.Max(textTopFromCenter, textTopFromPadding);
+        double textTop = _arrangement.LineCount <= 1
+            ? textTopFromCenter
+            : Math.Max(textTopFromCenter, y + OverlayMetrics.VerticalPadding / 2.0);
 
         double waveScale = 1.0 + 0.10 * _audioLevel;
         DrawIconCentered(drawing, "audio-waveform", waveCenterX, centerY, waveSize, waveScale, InkColor);

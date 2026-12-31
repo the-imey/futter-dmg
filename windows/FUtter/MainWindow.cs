@@ -272,9 +272,9 @@ public sealed class MainWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = entry.Text,
-            FontFamily = entry.LanguageCode is "fa" or "ur" ? Ui.PersianFont : Ui.UiTextFont,
-            FontSize = entry.LanguageCode is "fa" or "ur" ? 17 : 15,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = (entry.LanguageCode is "fa" or "ur") ? (ushort)400 : (ushort)500 },
+            FontFamily = Ui.PersianFont,
+            FontSize = rtl ? 13.6 : 12,
+            FontWeight = new Windows.UI.Text.FontWeight { Weight = rtl ? (ushort)400 : (ushort)500 },
             Foreground = Ui.Ink,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = rtl ? TextAlignment.Right : TextAlignment.Left,

@@ -230,10 +230,7 @@ private struct HistoryCard: View {
     }
 
     private var transcriptFont: Font {
-        if entry.languageCode == "fa" || entry.languageCode == "ur" {
-            return FontRegistry.persianFont(size: 17, weight: .regular)
-        }
-        return .system(size: 15, weight: .medium, design: .rounded)
+        FontRegistry.persianFont(size: isRTL ? 13.6 : 12, weight: isRTL ? .regular : .medium)
     }
 
     var body: some View {

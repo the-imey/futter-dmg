@@ -28,7 +28,6 @@ public sealed class OverlayWindow : IDisposable
     private int _framePending;
     private bool _windowShown;
     private bool _hiding;
-    private bool _active;
     private double _lastFrameTime;
     private double _lastCaptureTime;
 
@@ -136,7 +135,6 @@ public sealed class OverlayWindow : IDisposable
         catch (Exception ex)
         {
             OverlayMark("overlay:model-error: " + ex);
-            _active = false;
             if (_windowShown && !_hiding)
             {
                 _hiding = true;
@@ -154,7 +152,6 @@ public sealed class OverlayWindow : IDisposable
 
         if (!hasContent)
         {
-            _active = false;
             if (_windowShown && !_hiding)
             {
                 _hiding = true;
@@ -164,7 +161,6 @@ public sealed class OverlayWindow : IDisposable
             return;
         }
 
-        _active = true;
         if (!_windowShown)
         {
             ShowOverlay(now);
