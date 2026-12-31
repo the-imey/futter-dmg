@@ -183,8 +183,8 @@ if [ ! -w "$DEST_DIR" ]; then
     mkdir -p "$DEST_DIR" || fail "cannot create $DEST_DIR"
 fi
 DEST="$DEST_DIR/FUtter.app"
-STAGE="$DEST_DIR/.FUtter.installing.$$"
-BACKUP="$DEST_DIR/.FUtter.backup.$$"
+STAGE="$DEST_DIR/.FUtter.installing.$$.app"
+BACKUP="$DEST_DIR/.FUtter.backup.$$.app"
 pkill -x FUtter 2>/dev/null || true
 sleep 1
 ditto "$HERE/FUtter.app" "$STAGE" || fail "cannot stage FUtter.app in $DEST_DIR"
@@ -207,12 +207,13 @@ open "$DEST" || fail "macOS refused to open $DEST"
 READ_ME='FUtter for macOS (Apple Silicon and Intel)
 
 Option A (recommended): open Install FUtter.command, then confirm in Terminal.
-It copies FUtter.app to Applications, clears the download quarantine and opens the app.
+It stages and signature-checks FUtter.app before atomically replacing the copy
+in Applications, clears the download quarantine and opens the app.
 
 Option B: drag FUtter.app to Applications yourself. If you launch FUtter from
-Downloads or from the mounted DMG, it copies itself to Applications and reopens
-there automatically. If macOS says the app is damaged or cannot be verified, run
-this once in Terminal:
+Downloads or from the mounted DMG, it copies itself to Applications safely and
+reopens there automatically. If macOS says the app is damaged or cannot be
+verified, run this once in Terminal:
 
     xattr -dr com.apple.quarantine /Applications/FUtter.app
 

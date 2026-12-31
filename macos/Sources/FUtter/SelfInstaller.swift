@@ -53,8 +53,8 @@ enum SelfInstaller {
     static func installAtomic(from source: URL, to destination: URL, directory: URL) -> Bool {
         let fm = FileManager.default
         let nonce = UUID().uuidString
-        let staging = directory.appendingPathComponent(".FUtter.installing-\(nonce)", isDirectory: true)
-        let backup = directory.appendingPathComponent(".FUtter.backup-\(nonce)", isDirectory: true)
+        let staging = directory.appendingPathComponent(".FUtter.installing-\(nonce).app", isDirectory: true)
+        let backup = directory.appendingPathComponent(".FUtter.backup-\(nonce).app", isDirectory: true)
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
@@ -139,7 +139,7 @@ enum SelfInstaller {
     }
 
     private static func launch(_ url: URL) -> Bool {
-        runTool("/usr/bin/open", [url.path])
+        runTool("/usr/bin/open", ["-n", url.path])
     }
 
     /// CI check for the staging/copy/signature/swap path. It never touches

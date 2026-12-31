@@ -78,8 +78,8 @@ public partial class App : Application
             return false;
         }
 
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FUtterShowWindow");
-        var showEvent = _showEvent;
+        var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\FUtterShowWindow");
+        _showEvent = showEvent;
         _listenerCts = new CancellationTokenSource();
         var tokenHandle = _listenerCts.Token.WaitHandle;
         var thread = new Thread(() =>

@@ -206,12 +206,12 @@ final class OverlayTextSurface: NSView {
             CGPath(rect: bounds, transform: nil),
             nil
         )
-        let lines = CTFrameGetLines(frame) as NSArray
+        let lines = CTFrameGetLines(frame) as! [CTLine]
         var origins = [CGPoint](repeating: .zero, count: lines.count)
         CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
         var result: [CGRect] = []
         for index in 0..<lines.count {
-            guard let line = lines[index] as? CTLine else { continue }
+            let line = lines[index]
             let range = CTLineGetStringRange(line)
             guard range.location + range.length > commonPrefix else { continue }
             var ascent: CGFloat = 0

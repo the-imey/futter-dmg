@@ -120,6 +120,15 @@ final class ShortcutFlags {
         if flags.contains(.maskCommand) { bits |= ShortcutConfig.commandBit }
         return bits
     }
+
+    static func bits(from flags: NSEvent.ModifierFlags) -> UInt {
+        var bits: UInt = 0
+        if flags.contains(.option) { bits |= ShortcutConfig.optionBit }
+        if flags.contains(.control) { bits |= ShortcutConfig.controlBit }
+        if flags.contains(.shift) { bits |= ShortcutConfig.shiftBit }
+        if flags.contains(.command) { bits |= ShortcutConfig.commandBit }
+        return bits
+    }
 }
 
 // MARK: - Settings and history

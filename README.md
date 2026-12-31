@@ -93,10 +93,10 @@ source selection.
 
 ## Verification status
 
-The repository was created on a phone without a local shell, so the native
-builds have not yet been compiled locally. GitHub Actions in
-`.github/workflows/ci.yml` runs the core tests and both platform builds. The
-first CI run is the verification step.
+GitHub Actions in `.github/workflows/ci.yml` runs the core tests, both platform
+builds, the macOS launch/overlay/shortcut/install self-tests and the Windows
+logic tests. Physical shortcut input, microphone capture and paste still need
+the manual checklist on real hardware.
 
 ## Privacy
 

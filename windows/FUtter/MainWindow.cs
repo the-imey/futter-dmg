@@ -93,7 +93,6 @@ public sealed class MainWindow : Window
             _model.SelectedPackInstalled,
             _model.AssetsInstalled,
             _model.ActiveDownloadPack ?? "",
-            (int)Math.Round(_model.ActiveDownloadProgress * 100),
             _model.DownloadError ?? "",
             _model.DownloadErrorPack ?? "",
             _model.EngineReady,
@@ -111,13 +110,13 @@ public sealed class MainWindow : Window
 
     private void Refresh(bool force)
     {
+        _downloadHost.Content = _model.ActiveDownloadPack != null || _model.DownloadError != null
+            ? DownloadCard()
+            : null;
         string signature = Signature();
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
         BuildSidebar();
-        _downloadHost.Content = _model.ActiveDownloadPack != null || _model.DownloadError != null
-            ? DownloadCard()
-            : null;
         _contentHost.Content = _tab == "history" ? BuildHistory() : BuildSettings();
     }
 
