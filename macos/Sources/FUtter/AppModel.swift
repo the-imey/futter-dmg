@@ -153,11 +153,12 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     private func refreshHotkeyState() {
-        let running = hotkey.start()
+        let authorized = permissions.inputMonitoring || permissions.accessibility
+        let running = hotkey.start() && authorized
         if hotkeyRunning != running {
             hotkeyRunning = running
         }
-        let needsRestart = (permissions.inputMonitoring || permissions.accessibility) && !running
+        let needsRestart = authorized && !running
         if hotkeyNeedsRestart != needsRestart {
             hotkeyNeedsRestart = needsRestart
         }
@@ -848,12 +849,18 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     // MARK: Permissions
 
     func refreshPermissions() {
+        let previous = permissions
         var next = PermissionState()
         next.microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         next.inputMonitoring = CGPreflightListenEventAccess()
         next.accessibility = AXIsProcessTrusted()
         if next != permissions {
             permissions = next
+        }
+        if (next.inputMonitoring && !previous.inputMonitoring) || (next.accessibility && !previous.accessibility) {
+            // Reinstall passive monitors after a TCC grant: a monitor created
+            // before permission was granted can stay silent until relaunch.
+            hotkey.stop()
         }
         refreshHotkeyState()
     }

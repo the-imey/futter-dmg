@@ -272,11 +272,13 @@ public sealed class OverlayWindow : Window
             {
                 _listeningRow.Visibility = Visibility.Visible;
                 _waveSmall.Visibility = Visibility.Visible;
-                _textBlock.Text = text;
                 _textBlock.FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont;
                 _textBlock.TextAlignment = _model.IsRtl ? TextAlignment.Right : TextAlignment.Left;
                 _listeningRow.FlowDirection = _model.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-                (targetWidth, targetHeight) = MeasureListening(text);
+                var measured = MeasureListening(text);
+                _textBlock.Text = measured.Text;
+                targetWidth = measured.Width;
+                targetHeight = measured.Height;
                 if (textChanged)
                 {
                     AnimateTextFlip();
@@ -311,7 +313,7 @@ public sealed class OverlayWindow : Window
         - OverlayMetrics.SmallWaveSize
         - OverlayMetrics.ContentSpacing;
 
-    private (double Width, double Height) MeasureListening(string text)
+    private (double Width, double Height, string Text) MeasureListening(string text)
     {
         var probe = new TextBlock
         {
@@ -332,16 +334,41 @@ public sealed class OverlayWindow : Window
                 + OverlayMetrics.ContentSpacing;
             return (
                 Math.Max(OverlayMetrics.BaseHeight, Math.Min(OverlayMetrics.MaxWidth, Math.Ceiling(single) + nonText)),
-                OverlayMetrics.BaseHeight);
+                OverlayMetrics.BaseHeight,
+                text);
         }
         probe.TextWrapping = TextWrapping.Wrap;
         probe.MaxWidth = maxTextWidth;
         probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
         double height = probe.DesiredSize.Height;
         if (height <= 0 || double.IsNaN(height)) height = Math.Ceiling(single / maxTextWidth) * (OverlayMetrics.FontSize + 2);
+        string display = text;
+        double maxContentHeight = OverlayMetrics.MaxHeight - OverlayMetrics.VerticalPadding;
+        if (height > maxContentHeight)
+        {
+            // Keep the newest words visible when a very long utterance fills
+            // the maximum height instead of clipping the end of the text.
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 1)
+            {
+                for (int start = 1; start < words.Length; start++)
+                {
+                    probe.Text = string.Join(" ", words[start..]);
+                    probe.Measure(new Windows.Foundation.Size(maxTextWidth, double.PositiveInfinity));
+                    double candidate = probe.DesiredSize.Height;
+                    if (candidate <= maxContentHeight || start == words.Length - 1)
+                    {
+                        display = probe.Text;
+                        height = candidate;
+                        break;
+                    }
+                }
+            }
+        }
         return (
             OverlayMetrics.MaxWidth,
-            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)));
+            Math.Min(OverlayMetrics.MaxHeight, Math.Max(OverlayMetrics.BaseHeight, Math.Ceiling(height) + OverlayMetrics.VerticalPadding)),
+            display);
     }
 
     private (double Width, double Height) MeasureNotice(string text)

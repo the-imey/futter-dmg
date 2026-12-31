@@ -15,6 +15,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showEvent;
     private CancellationTokenSource? _listenerCts;
+    private string _lastTip = "";
 
     public App()
     {
@@ -36,15 +37,24 @@ public partial class App : Application
         Model.Bootstrap();
 
         _overlay = new OverlayWindow(Model);
+        _lastTip = TipText();
         _tray = new TrayIcon(
             _overlay.Hwnd,
-            TipText(),
+            _lastTip,
             ShowMain,
             ShowOnboarding,
             Quit,
             () => "Language: " + Model.LanguageDisplayName,
             () => Model.TrayStatus);
-        Model.StateChanged += () => _tray?.UpdateTip(TipText());
+        Model.StateChanged += () =>
+        {
+            string tip = TipText();
+            if (tip != _lastTip)
+            {
+                _lastTip = tip;
+                _tray?.UpdateTip(tip);
+            }
+        };
         Model.OnboardingCompleted += () =>
         {
             _onboarding?.Close();
