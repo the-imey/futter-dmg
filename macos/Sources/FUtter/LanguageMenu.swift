@@ -34,9 +34,7 @@ struct LanguageMenu: View {
                     }
                 }
                 Spacer(minLength: 12)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.secondary)
+                PixelIcon(name: "chevron-down", size: 11, color: Palette.secondary)
             }
             .padding(.horizontal, 14)
             .frame(height: 44)

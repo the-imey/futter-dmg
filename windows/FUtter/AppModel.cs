@@ -31,6 +31,7 @@ public sealed class AppSettings
     public string ShortcutId { get; set; } = "ctrl";
     public bool StartAtLogin { get; set; } = true;
     public bool OnboardingDone { get; set; }
+    public string MicrophoneId { get; set; } = "";
 }
 
 public sealed class DisplayWord
@@ -83,6 +84,8 @@ public sealed class AppModel
     public bool OnboardingDone => _settings.OnboardingDone;
     public bool StartAtLogin => _settings.StartAtLogin;
     public WindowsShortcut Shortcut => WindowsShortcut.FromId(_settings.ShortcutId);
+    public string? MicrophoneId => string.IsNullOrWhiteSpace(_settings.MicrophoneId) ? null : _settings.MicrophoneId;
+    public List<MicrophoneDevice> Microphones { get; private set; } = new();
 
     public CatalogLanguage? SelectedLanguage => Catalog?.Language(_settings.LanguageCode);
     public ModelPack? SelectedPack => SelectedLanguage is null ? null : Catalog?.Pack(SelectedLanguage.Pack);
@@ -144,6 +147,7 @@ public sealed class AppModel
         _hook.Released += () => _dispatcher.TryEnqueue(HotkeyReleased);
         _hook.SetShortcut(Shortcut);
         _hook.Install();
+        RefreshMicrophones();
         RefreshPermissions();
 
         if (_settings.OnboardingDone)
@@ -151,6 +155,24 @@ public sealed class AppModel
             ApplyStartAtLogin();
         }
         PrepareEngine();
+        Notify();
+    }
+
+    public void RefreshMicrophones()
+    {
+        Microphones = AudioCapture.AvailableDevices();
+        if (!string.IsNullOrEmpty(_settings.MicrophoneId)
+            && !Microphones.Any(device => device.Id == _settings.MicrophoneId))
+        {
+            _settings.MicrophoneId = "";
+            SaveSettings();
+        }
+    }
+
+    public void SetMicrophone(string? deviceId)
+    {
+        _settings.MicrophoneId = deviceId ?? "";
+        SaveSettings();
         Notify();
     }
 
@@ -703,7 +725,7 @@ public sealed class AppModel
         _speech.Start();
         try
         {
-            _audio.Start();
+            _audio.Start(MicrophoneId);
             if (!Permissions.Microphone)
             {
                 Permissions.Microphone = true;

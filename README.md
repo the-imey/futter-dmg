@@ -1,7 +1,8 @@
 # FUtter
 
-Offline push-to-talk dictation for macOS (Apple Silicon) and Windows 11, built on
-[Telegram's tinyasr](https://github.com/dkaraush/tinyasr).
+Offline push-to-talk dictation for macOS (Apple Silicon + Intel) and Windows 11, built on
+[Telegram's tinyasr](https://github.com/dkaraush/tinyasr). UI icons use
+[Pixelarticons](https://icons.d2studio.dev/icons?set=pixelarticons).
 
 ## Architecture
 

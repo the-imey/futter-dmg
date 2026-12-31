@@ -10,8 +10,8 @@ public static class OverlayMetrics
     public const double MaxHeight = 480 * Scale * OuterScale;
     public const double FontSize = 7.5 * OuterScale;
     public const double NoticeFontSize = 7.5 * OuterScale;
-    public const double SmallWaveSize = 30 * Scale * ElementScale;
-    public const double LargeWaveSize = 58 * Scale * ElementScale;
+    public const double SmallWaveSize = 30 * Scale * ElementScale * 1.3;
+    public const double LargeWaveSize = 58 * Scale * ElementScale * 1.3;
     public const double HorizontalPadding = 128 * Scale * OuterScale;
     public const double NoticeHorizontalPadding = 80 * Scale * OuterScale;
     public const double VerticalPadding = 64 * Scale * OuterScale;

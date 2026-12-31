@@ -13,15 +13,15 @@ enum OverlayMetrics {
     static let maxHeight: CGFloat = 480 * scale
     static let fontSize: CGFloat = 7.5
     static let noticeFontSize: CGFloat = 7.5
-    static let smallWaveSize: CGFloat = 30 * scale
-    static let largeWaveSize: CGFloat = 58 * scale
+    static let smallWaveSize: CGFloat = 30 * scale * 1.3
+    static let largeWaveSize: CGFloat = 58 * scale * 1.3
     static let horizontalPadding: CGFloat = 128 * scale
     static let noticeHorizontalPadding: CGFloat = 80 * scale
     static let verticalPadding: CGFloat = 64 * scale
     static let contentSpacing: CGFloat = 14 * scale
     static let wordSpacing: CGFloat = 7 * scale
     static let rowSpacing: CGFloat = 2 * scale
-    static let copiedIconSize: CGFloat = 13
+    static let copiedIconSize: CGFloat = 13 * 1.3
     static let bottomGap: CGFloat = 12
 }
 
@@ -59,7 +59,7 @@ extension OverlayMetrics {
 
     static func liveFont(languageCode: String) -> NSFont {
         if isRTL(languageCode: languageCode) {
-            return FontRegistry.persianNSFont(size: fontSize, weight: .medium)
+            return FontRegistry.persianNSFont(size: fontSize * 1.3, weight: .medium)
         }
         return roundedFont(size: fontSize, weight: .semibold)
     }

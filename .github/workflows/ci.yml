@@ -27,7 +27,7 @@ jobs:
     name: macOS universal build
     runs-on: macos-15-intel
     env:
-      FUTTER_VERSION: 0.1.3
+      FUTTER_VERSION: 0.1.4
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -42,15 +42,15 @@ jobs:
         with:
           name: FUtter-macOS-universal
           path: |
-            dist/FUtter-0.1.3-universal.dmg
-            dist/FUtter-0.1.3-universal.zip
+            dist/FUtter-0.1.4-universal.dmg
+            dist/FUtter-0.1.4-universal.zip
           if-no-files-found: error
 
   windows:
     name: Windows 11 x64 build
     runs-on: windows-latest
     env:
-      FUTTER_VERSION: 0.1.3
+      FUTTER_VERSION: 0.1.4
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FUtter-Windows-x64
-          path: dist/FUtter-0.1.3-win-x64.zip
+          path: dist/FUtter-0.1.4-win-x64.zip
           if-no-files-found: error
 
   release:
@@ -101,9 +101,9 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: mac-test-build-7
+          tag_name: mac-test-build-8
           target_commitish: ${{ github.sha }}
-          name: FUtter test build (macOS 0.1.3, Windows 0.1.3)
+          name: FUtter test build 0.1.4 (macOS and Windows)
           prerelease: true
           body: |
             FUtter for macOS (universal: Apple Silicon and Intel) and Windows 11 x64.
@@ -112,8 +112,8 @@ jobs:
 
             The Mac shortcut no longer uses an event tap: modifier shortcuts use passive event monitors and key combinations use a system hotkey, so reserved or previously saved unsafe shortcuts cannot close the app. Long utterances use bidi-correct Core Text rendering. Both platforms now use a 30/225/120 overlay, keep download progress visible across every window, and use the light neutral glass design without an in-app logo.
 
-            Windows captures the microphone's native format and resamples to 16 kHz, uses host-specific download checksums, runs as a single tray instance, and uses an opaque light theme with explicit light title bars. Version 0.1.3 fixes the Windows overlay: it now matches the in-app card style, is 20% larger (36/270/144) with 40%-larger waveform and copy icon, renders Persian with Yekan Bakh everywhere including History, uses a smooth morph text transition and eased window/content motion, fixes distorted button heights, aligns Start at login to the right edge, and removes the misleading microphone Test button.
+            Version 0.1.4 adds microphone input selection in both macOS and Windows settings (falling back to the system default when a device disconnects), replaces the system icons with Pixelarticons from icons.d2studio.dev across both apps, narrows the sidebar by 30%, and changes the floating bubble to a single white blurred layer with a thin gray stroke matching the app cards. Persian overlay text is 30% larger with larger waveform and copy icons, the Windows waveform icon is also shown in the circular bubble before speech, Windows non-clickable badges are rounded rectangles instead of pills, and the Start at login switch aligns to the right edge. Microphone Test button removed.
           files: |
-            artifacts/FUtter-0.1.3-universal.dmg
-            artifacts/FUtter-0.1.3-universal.zip
-            artifacts/FUtter-0.1.3-win-x64.zip
+            artifacts/FUtter-0.1.4-universal.dmg
+            artifacts/FUtter-0.1.4-universal.zip
+            artifacts/FUtter-0.1.4-win-x64.zip

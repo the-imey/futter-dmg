@@ -121,15 +121,11 @@ final class OverlayView: NSView {
         }
 
         if snapshot.mode == .copied {
-            let configuration = NSImage.SymbolConfiguration(
-                pointSize: OverlayMetrics.copiedIconSize,
-                weight: .semibold
+            copiedView.image = PixelIconPath.nsImage(
+                "check",
+                size: OverlayMetrics.copiedIconSize,
+                color: NSColor(srgbRed: 0.40, green: 0.61, blue: 0.49, alpha: 1.0)
             )
-            copiedView.image = NSImage(
-                systemSymbolName: "checkmark.circle.fill",
-                accessibilityDescription: "Copied"
-            )?.withSymbolConfiguration(configuration)
-            copiedView.contentTintColor = NSColor(srgbRed: 0.40, green: 0.61, blue: 0.49, alpha: 1.0)
             copiedView.isHidden = false
         } else {
             copiedView.isHidden = true
@@ -303,109 +299,20 @@ private final class OverlayGlassView: NSView {
         let bounds = self.bounds
         guard bounds.width > 0, bounds.height > 0 else { return }
         let radius = min(cornerRadius, min(bounds.width, bounds.height) / 2)
-        let path = CGPath(
-            roundedRect: bounds,
-            cornerWidth: radius,
-            cornerHeight: radius,
+        let shape = CGPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+            cornerWidth: max(0, radius - 0.5),
+            cornerHeight: max(0, radius - 0.5),
             transform: nil
         )
+        context.addPath(shape)
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.70))
+        context.fillPath()
 
-        context.saveGState()
-        context.addPath(path)
-        context.clip()
-
-        let tintColors = [
-            CGColor(red: 1, green: 1, blue: 1, alpha: 0.94),
-            CGColor(red: 1, green: 1, blue: 1, alpha: 0.78),
-            CGColor(red: 1, green: 1, blue: 1, alpha: 0.88)
-        ] as CFArray
-        if let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: tintColors,
-            locations: [0, 0.5, 1]
-        ) {
-            context.drawLinearGradient(
-                gradient,
-                start: CGPoint(x: 0, y: bounds.height),
-                end: CGPoint(x: bounds.width, y: 0),
-                options: []
-            )
-        }
-
-        context.saveGState()
-        context.setBlendMode(.plusLighter)
-        let modeFactor: CGFloat = (mode == .listening || mode == .processing) ? 1.0 : 0.65
-        let intensity = modeFactor * (0.26 + 0.20 * CGFloat(min(1, max(0, level))))
-        let glowRadius = max(bounds.height, 110 * OverlayMetrics.scale) * 0.86
-        let firstCenter = CGPoint(
-            x: bounds.width * (0.18 + 0.06 * CGFloat(sin(time * 0.85))),
-            y: bounds.height * (0.18 + 0.12 * CGFloat(cos(time * 0.70)))
-        )
-        let secondCenter = CGPoint(
-            x: bounds.width * (0.82 + 0.05 * CGFloat(cos(time * 0.62))),
-            y: bounds.height * (0.88 + 0.08 * CGFloat(sin(time * 0.76)))
-        )
-        let glowColors = [
-            CGColor(red: 1, green: 1, blue: 1, alpha: intensity),
-            CGColor(red: 1, green: 1, blue: 1, alpha: intensity * 0.28),
-            CGColor(red: 1, green: 1, blue: 1, alpha: 0)
-        ] as CFArray
-        if let radial = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: glowColors,
-            locations: [0, 0.45, 1]
-        ) {
-            context.drawRadialGradient(
-                radial,
-                startCenter: firstCenter,
-                startRadius: 0,
-                endCenter: firstCenter,
-                endRadius: glowRadius,
-                options: []
-            )
-            context.drawRadialGradient(
-                radial,
-                startCenter: secondCenter,
-                startRadius: 0,
-                endCenter: secondCenter,
-                endRadius: glowRadius * 0.8,
-                options: []
-            )
-        }
-        context.restoreGState()
-        context.restoreGState()
-
-        let rimInset: CGFloat = 0.5
-        let rimRect = bounds.insetBy(dx: rimInset, dy: rimInset)
-        let rimRadius = max(0, radius - rimInset)
-        let rimPath = CGPath(
-            roundedRect: rimRect,
-            cornerWidth: rimRadius,
-            cornerHeight: rimRadius,
-            transform: nil
-        )
-        context.saveGState()
-        context.addPath(rimPath)
-        context.setLineWidth(max(0.5, 1.4 * OverlayMetrics.scale))
-        context.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.85))
+        context.addPath(shape)
+        context.setLineWidth(1.0)
+        context.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.14))
         context.strokePath()
-        context.restoreGState()
-
-        let innerInset: CGFloat = 0.8
-        let innerRect = bounds.insetBy(dx: innerInset, dy: innerInset)
-        let innerRadius = max(0, radius - innerInset)
-        let innerPath = CGPath(
-            roundedRect: innerRect,
-            cornerWidth: innerRadius,
-            cornerHeight: innerRadius,
-            transform: nil
-        )
-        context.saveGState()
-        context.addPath(innerPath)
-        context.setLineWidth(0.6)
-        context.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.055))
-        context.strokePath()
-        context.restoreGState()
     }
 }
 
@@ -420,38 +327,19 @@ private final class OverlayWaveformView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let size = min(bounds.width, bounds.height)
-        guard size > 0 else { return }
-        let bases: [CGFloat] = [0.56, 0.80, 1.0, 0.74, 0.48]
-        let barWidth = max(1.0, size * 0.108)
-        let spacing = max(0.7, size * 0.105)
-        let totalWidth = barWidth * 5 + spacing * 4
-        let startX = (bounds.width - totalWidth) / 2
-
+        let side = min(bounds.width, bounds.height)
+        guard side > 0 else { return }
+        let pulse: CGFloat = active ? 1.0 + 0.12 * CGFloat(min(1, max(0, level))) : 1.0
+        let drawSide = side * pulse
+        let rect = CGRect(
+            x: bounds.midX - drawSide / 2,
+            y: bounds.midY - drawSide / 2,
+            width: drawSide,
+            height: drawSide
+        )
+        guard let path = PixelIconPath.cgPath("audio-waveform", in: rect) else { return }
+        context.addPath(path)
         context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.92))
-        for index in 0..<5 {
-            let base = bases[index]
-            let modulation: CGFloat
-            if active {
-                let wobble = 0.68 + 0.32 * CGFloat(abs(sin(time * 7.5 + Double(index) * 1.37)))
-                modulation = base * (0.62 + 0.52 * CGFloat(min(1, max(0, level))) * wobble)
-            } else {
-                modulation = base
-            }
-            let height = max(size * 0.16, size * min(1, modulation))
-            let rect = CGRect(
-                x: startX + CGFloat(index) * (barWidth + spacing),
-                y: (bounds.height - height) / 2,
-                width: barWidth,
-                height: height
-            )
-            context.addPath(CGPath(
-                roundedRect: rect,
-                cornerWidth: barWidth / 2,
-                cornerHeight: barWidth / 2,
-                transform: nil
-            ))
-            context.fillPath()
-        }
+        context.fillPath()
     }
 }

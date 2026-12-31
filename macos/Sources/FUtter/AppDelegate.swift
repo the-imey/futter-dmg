@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshPermissions()
+        model.refreshMicrophones()
         if model.onboardingDone {
             model.reconcileLoginItem()
         }
@@ -137,8 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            let image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "FUtter")
-            image?.isTemplate = true
+            let image = PixelIconPath.nsImage("audio-waveform", size: 18, color: .black)
+            image.isTemplate = true
             button.image = image
             button.toolTip = "FUtter"
         }

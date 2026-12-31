@@ -313,7 +313,7 @@ public sealed class OnboardingWindow : Window
             "On Windows, the microphone privacy setting is the only system permission FUtter needs. FUtter never records your screen or sends audio anywhere."));
 
         content.Children.Add(PermissionCard(
-            "\uE720",
+            "mic",
             "Microphone",
             "Needed to capture your voice for on-device dictation. Windows controls desktop microphone access in Settings › Privacy & security › Microphone.",
             _model.Permissions.Microphone,
@@ -330,7 +330,7 @@ public sealed class OnboardingWindow : Window
         return content;
     }
 
-    private Border PermissionCard(string glyph, string title, string detail, bool granted, List<UIElement> actions)
+    private Border PermissionCard(string iconName, string title, string detail, bool granted, List<UIElement> actions)
     {
         var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -342,17 +342,10 @@ public sealed class OnboardingWindow : Window
             Width = 38,
             Height = 38,
             CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(180, 255, 255, 255)),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 238, 238, 234)),
             BorderBrush = Ui.CardStroke,
             BorderThickness = new Thickness(1),
-            Child = new FontIcon
-            {
-                Glyph = glyph,
-                FontSize = 17,
-                Foreground = Ui.Ink,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
+            Child = PixelIcon.Create(iconName, 18, Ui.Ink)
         };
         Grid.SetColumn(icon, 0);
         grid.Children.Add(icon);
@@ -365,9 +358,6 @@ public sealed class OnboardingWindow : Window
 
         var right = Ui.Row(6);
         right.VerticalAlignment = VerticalAlignment.Center;
-        var statusPill = Ui.Pill(granted ? "Ready" : "Needs access", dark: granted);
-        statusPill.Height = 32;
-        right.Children.Add(statusPill);
         foreach (var action in actions) right.Children.Add(action);
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);

@@ -3,6 +3,8 @@ using NAudio.Wave;
 
 namespace FUtter;
 
+public sealed record MicrophoneDevice(string Id, string Name);
+
 /// Captures the microphone in the format the device actually provides, then
 /// resamples to mono 16 kHz PCM for tinyasr. Requesting 16 kHz directly from
 /// every sound card fails on many Windows machines.
@@ -19,19 +21,68 @@ public sealed class AudioCapture : IDisposable
     public event Action<float[]>? SamplesAvailable;
     public event Action<float>? LevelChanged;
 
-    public bool IsSupported => WaveInEvent.DeviceCount > 0;
+    public bool IsSupported => AvailableDevices().Count > 0;
 
-    public void Start()
+    public static List<MicrophoneDevice> AvailableDevices()
+    {
+        var result = new List<MicrophoneDevice>();
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device)
+                {
+                    string name = "Microphone";
+                    try { name = device.FriendlyName; } catch { }
+                    result.Add(new MicrophoneDevice(device.ID, name));
+                }
+            }
+        }
+        catch
+        {
+            // No audio endpoint or Windows audio service unavailable.
+        }
+        return result;
+    }
+
+    public void Start(string? preferredDeviceId = null)
     {
         lock (_stateLock)
         {
             if (_running) return;
-            if (!IsSupported)
-                throw new InvalidOperationException("No microphone input was found.");
-
-            var capture = new WasapiCapture();
+            MMDevice? selectedDevice = null;
+            MMDeviceEnumerator? enumerator = null;
+            WasapiCapture? capture = null;
             try
             {
+                enumerator = new MMDeviceEnumerator();
+                if (!string.IsNullOrWhiteSpace(preferredDeviceId))
+                {
+                    try
+                    {
+                        var preferred = enumerator.GetDevice(preferredDeviceId);
+                        if (preferred.State == DeviceState.Active)
+                        {
+                            selectedDevice = preferred;
+                        }
+                        else
+                        {
+                            preferred.Dispose();
+                        }
+                    }
+                    catch
+                    {
+                        // Chosen device was disconnected: fall back to system default.
+                    }
+                }
+                selectedDevice ??= enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+                capture = new WasapiCapture(selectedDevice);
+                selectedDevice.Dispose();
+                selectedDevice = null;
+                enumerator.Dispose();
+                enumerator = null;
+
                 var nativeFormat = capture.WaveFormat;
                 var buffer = new BufferedWaveProvider(nativeFormat)
                 {
@@ -65,11 +116,18 @@ public sealed class AudioCapture : IDisposable
                 _worker = worker;
                 _running = true;
                 worker.Start();
+                capture = null;
+                selectedDevice = null;
+                enumerator = null;
             }
-            catch
+            finally
             {
-                capture.Dispose();
-                throw;
+                if (capture is not null && _capture is null)
+                {
+                    capture.Dispose();
+                }
+                selectedDevice?.Dispose();
+                enumerator?.Dispose();
             }
         }
     }

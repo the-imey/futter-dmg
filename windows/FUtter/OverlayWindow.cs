@@ -17,12 +17,12 @@ public sealed class OverlayWindow : Window
     private readonly Border _capsule;
     private readonly Grid _root;
     private readonly Grid _contentGrid;
-    private readonly StackPanel _waveLarge;
-    private readonly StackPanel _waveSmall;
+    private readonly FrameworkElement _waveLarge;
+    private readonly FrameworkElement _waveSmall;
     private readonly StackPanel _listeningRow;
     private readonly TextBlock _textBlock;
     private readonly TextBlock _noticeText;
-    private readonly TextBlock _copiedIcon;
+    private readonly FrameworkElement _copiedIcon;
     private readonly DispatcherTimer _timer;
 
     private bool _shown;
@@ -47,19 +47,20 @@ public sealed class OverlayWindow : Window
         _model = model;
         Title = "FUtter Overlay";
         ExtendsContentIntoTitleBar = true;
+        SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _root = new Grid
         {
             RequestedTheme = ElementTheme.Light,
-            Background = new SolidColorBrush(Color.FromArgb(255, 247, 247, 245))
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
         };
 
         _capsule = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Background = new SolidColorBrush(Color.FromArgb(255, 251, 251, 249)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(24, 0, 0, 0)),
+            Background = new SolidColorBrush(Color.FromArgb(182, 255, 255, 255)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(OverlayMetrics.BaseHeight / 2),
             RenderTransformOrigin = new Point(0.5, 0.5),
@@ -77,8 +78,8 @@ public sealed class OverlayWindow : Window
             VerticalAlignment = VerticalAlignment.Stretch
         };
 
-        _waveLarge = CreateWaveform(OverlayMetrics.LargeWaveSize);
-        _waveSmall = CreateWaveform(OverlayMetrics.SmallWaveSize);
+        _waveLarge = PixelIcon.Create("audio-waveform", OverlayMetrics.LargeWaveSize, Ui.Ink);
+        _waveSmall = PixelIcon.Create("audio-waveform", OverlayMetrics.SmallWaveSize, Ui.Ink);
         _waveLarge.HorizontalAlignment = HorizontalAlignment.Center;
         _waveLarge.VerticalAlignment = VerticalAlignment.Center;
 
@@ -118,16 +119,7 @@ public sealed class OverlayWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        _copiedIcon = new TextBlock
-        {
-            Text = "✓",
-            FontFamily = Ui.UiFont,
-            FontSize = OverlayMetrics.CopiedIconSize,
-            FontWeight = new Windows.UI.Text.FontWeight { Weight = 700 },
-            Foreground = Ui.Success,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        _copiedIcon = PixelIcon.Create("check", OverlayMetrics.CopiedIconSize, Ui.Success);
 
         _contentGrid.Children.Add(_waveLarge);
         _contentGrid.Children.Add(_listeningRow);
@@ -174,28 +166,6 @@ public sealed class OverlayWindow : Window
             Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight)),
             Math.Max(1, (int)Math.Round(OverlayMetrics.BaseHeight))));
         NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);
-    }
-
-    private static StackPanel CreateWaveform(double size)
-    {
-        var panel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = Math.Max(0.7, size * 0.105),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        for (int i = 0; i < 5; i++)
-        {
-            panel.Children.Add(new Border
-            {
-                Width = Math.Max(1.0, size * 0.108),
-                Height = size * 0.55,
-                CornerRadius = new CornerRadius(size),
-                Background = Ui.Ink,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-        }
-        return panel;
     }
 
     private void OnModelChanged()
@@ -258,6 +228,7 @@ public sealed class OverlayWindow : Window
                 _listeningRow.Visibility = Visibility.Visible;
                 _waveSmall.Visibility = Visibility.Visible;
                 _textBlock.FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont;
+                _textBlock.FontSize = OverlayMetrics.FontSize * (_model.IsRtl ? 1.3 : 1.0);
                 _textBlock.FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 };
                 _textBlock.TextAlignment = _model.IsRtl ? TextAlignment.Right : TextAlignment.Left;
                 _listeningRow.FlowDirection = _model.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -308,7 +279,7 @@ public sealed class OverlayWindow : Window
         {
             Text = text,
             FontFamily = _model.IsRtl ? Ui.PersianFont : Ui.UiFont,
-            FontSize = OverlayMetrics.FontSize,
+            FontSize = OverlayMetrics.FontSize * (_model.IsRtl ? 1.3 : 1.0),
             FontWeight = new Windows.UI.Text.FontWeight { Weight = _model.IsRtl ? (ushort)500 : (ushort)600 },
             TextWrapping = TextWrapping.NoWrap
         };
@@ -566,9 +537,10 @@ public sealed class OverlayWindow : Window
         if (_shown && UseAnimatedWaveform())
         {
             double time = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
-            double level = _model.OverlayMode == OverlayMode.Processing ? 0.35 : _model.AudioLevel;
-            UpdateWaveform(_waveLarge, OverlayMetrics.LargeWaveSize, true, time, level);
-            UpdateWaveform(_waveSmall, OverlayMetrics.SmallWaveSize, true, time, level);
+            bool processing = _model.OverlayMode == OverlayMode.Processing;
+            double level = processing ? 0.35 : _model.AudioLevel;
+            UpdateWaveformIcon(_waveLarge, true, time, level, processing);
+            UpdateWaveformIcon(_waveSmall, true, time, level, false);
         }
 
         if (!_animating && (!_shown || !UseAnimatedWaveform()))
@@ -577,26 +549,25 @@ public sealed class OverlayWindow : Window
         }
     }
 
-    private static readonly double[] WaveBases = { 0.56, 0.80, 1.0, 0.74, 0.48 };
-
-    private static void UpdateWaveform(StackPanel panel, double size, bool active, double time, double levelValue)
+    private static void UpdateWaveformIcon(
+        FrameworkElement icon,
+        bool active,
+        double time,
+        double levelValue,
+        bool processing)
     {
-        if (panel.Visibility != Visibility.Visible) return;
-        double level = Math.Clamp(levelValue, 0, 1);
-        for (int i = 0; i < panel.Children.Count && i < WaveBases.Length; i++)
+        if (icon.Visibility != Visibility.Visible) return;
+        double scale = 1.0;
+        if (active)
         {
-            if (panel.Children[i] is not Border bar) continue;
-            double modulation;
-            if (active)
-            {
-                double wobble = 0.68 + 0.32 * Math.Abs(Math.Sin(time * 7.5 + i * 1.37));
-                modulation = WaveBases[i] * (0.62 + 0.52 * level * wobble);
-            }
-            else
-            {
-                modulation = WaveBases[i];
-            }
-            bar.Height = Math.Max(size * 0.16, size * Math.Min(1, modulation));
+            scale = processing
+                ? 0.94 + 0.06 * Math.Sin(time * 3.2)
+                : 1.0 + 0.12 * Math.Clamp(levelValue, 0, 1);
+        }
+        if (icon.RenderTransform is ScaleTransform transform)
+        {
+            transform.ScaleX = scale;
+            transform.ScaleY = scale;
         }
     }
 

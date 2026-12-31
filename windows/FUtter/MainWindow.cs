@@ -29,7 +29,7 @@ public sealed class MainWindow : Window
         _root = new Grid();
         Ui.PrepareLightRoot(_root);
         Ui.ApplyLightTitleBar(this);
-        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(154) });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -100,6 +100,7 @@ public sealed class MainWindow : Window
             _model.Shortcut.Id,
             _model.StartAtLogin,
             _model.Permissions.Microphone,
+            _model.MicrophoneId ?? "",
             _model.SettingsError ?? "");
     }
 
@@ -117,12 +118,16 @@ public sealed class MainWindow : Window
         if (!force && signature == _lastSignature) return;
         _lastSignature = signature;
         BuildSidebar();
+        if (_tab == "settings")
+        {
+            _model.RefreshMicrophones();
+        }
         _contentHost.Content = _tab == "history" ? BuildHistory() : BuildSettings();
     }
 
     private void BuildSidebar()
     {
-        var grid = new Grid { Padding = new Thickness(16, 22, 16, 18), RowSpacing = 18 };
+        var grid = new Grid { Padding = new Thickness(12, 22, 12, 18), RowSpacing = 14 };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -134,8 +139,8 @@ public sealed class MainWindow : Window
         top.Children.Add(brand);
 
         var nav = Ui.Column(6);
-        nav.Children.Add(NavButton("History", "\uE81C", "history"));
-        nav.Children.Add(NavButton("Settings", "\uE713", "settings"));
+        nav.Children.Add(NavButton("History", "clock", "history"));
+        nav.Children.Add(NavButton("Settings", "sliders-horizontal", "settings"));
         top.Children.Add(nav);
         Grid.SetRow(top, 0);
         grid.Children.Add(top);
@@ -150,8 +155,8 @@ public sealed class MainWindow : Window
             Background = _model.SelectedLanguageReady ? Ui.Ink : new SolidColorBrush(Windows.UI.Color.FromArgb(90, 0, 0, 0))
         });
         statusLine.Children.Add(Ui.Text(
-            _model.SelectedLanguageReady ? "Ready" : (_model.ActiveDownloadPack != null ? "Downloading model" : "Model needed"),
-            12, 600));
+            _model.SelectedLanguageReady ? "Ready" : (_model.ActiveDownloadPack != null ? "Downloading" : "Model needed"),
+            11.5, 600));
         status.Children.Add(statusLine);
         status.Children.Add(Ui.Text(_model.SelectedLanguage?.Name ?? _model.LanguageCode, 12, 500, Ui.InkSoft));
         status.Children.Add(Ui.Text($"Hold {_model.Shortcut.DisplayName}", 11, 500, Ui.InkSoft));
@@ -162,17 +167,12 @@ public sealed class MainWindow : Window
         _sidebar.Child = grid;
     }
 
-    private Button NavButton(string title, string glyph, string tab)
+    private Button NavButton(string title, string iconName, string tab)
     {
         bool selected = _tab == tab;
-        var row = Ui.Row(9);
-        row.Children.Add(new FontIcon
-        {
-            Glyph = glyph,
-            FontSize = 14,
-            Foreground = selected ? Ui.White : Ui.InkSoft
-        });
-        row.Children.Add(Ui.Text(title, 14, 600, selected ? Ui.White : Ui.InkSoft));
+        var row = Ui.Row(8);
+        row.Children.Add(PixelIcon.Create(iconName, 14, selected ? Ui.White : Ui.InkSoft));
+        row.Children.Add(Ui.Text(title, 13.5, 600, selected ? Ui.White : Ui.InkSoft));
         var button = new Button
         {
             Content = row,
@@ -236,7 +236,7 @@ public sealed class MainWindow : Window
             empty.HorizontalAlignment = HorizontalAlignment.Center;
             empty.VerticalAlignment = VerticalAlignment.Center;
             empty.Padding = new Thickness(0, 90, 0, 90);
-            empty.Children.Add(Ui.Text("≋", 44, 600, Ui.InkFaint, false, Ui.UiFont));
+            empty.Children.Add(PixelIcon.Create("audio-waveform", 44, Ui.InkFaint));
             empty.Children.Add(Ui.Text("Nothing dictated yet", 19, 600, Ui.Ink, false, Ui.UiFont));
             empty.Children.Add(Ui.Text(
                 $"Hold {_model.Shortcut.DisplayName}, speak, then release.\nYour transcript appears here and is copied automatically.",
@@ -266,7 +266,7 @@ public sealed class MainWindow : Window
         {
             top.Children.Add(Ui.Text($"· {entry.DurationSeconds:0.0} s", 11, 500, Ui.InkFaint));
         }
-        top.Children.Add(Ui.Text(copied ? "✓" : "⧉", 14, 600, copied ? Ui.Success : Ui.InkFaint));
+        top.Children.Add(PixelIcon.Create(copied ? "check" : "copy", 14, copied ? Ui.Success : Ui.InkFaint));
         stack.Children.Add(top);
 
         stack.Children.Add(new TextBlock
@@ -464,40 +464,68 @@ public sealed class MainWindow : Window
 
     private UIElement BuildPermissionsSettings()
     {
-        var stack = Ui.Column(9);
-        stack.Children.Add(PermissionRow("\uE720", "Microphone", _model.Permissions.Microphone, new List<UIElement>
+        var stack = Ui.Column(12);
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var left = Ui.Row(10);
+        left.VerticalAlignment = VerticalAlignment.Center;
+        left.Children.Add(PixelIcon.Create("mic", 18, Ui.Ink));
+        var text = Ui.Column(3);
+        text.Children.Add(Ui.Text("Microphone input", 14, 600));
+        text.Children.Add(Ui.Text(
+            "Choose the microphone FUtter records from. If it is disconnected, the system default is used.",
+            12, 500, Ui.InkSoft, true));
+        left.Children.Add(text);
+        Grid.SetColumn(left, 0);
+        row.Children.Add(left);
+
+        var choices = new List<string> { "System default" };
+        choices.AddRange(_model.Microphones.Select(device => device.Name));
+        int selectedIndex = 0;
+        if (_model.MicrophoneId is { } selectedId)
         {
-            Ui.SecondaryButton("Open Settings", (_, _) => _model.OpenMicrophoneSettings(), true)
-        }));
+            int found = _model.Microphones.FindIndex(device => device.Id == selectedId);
+            if (found >= 0) selectedIndex = found + 1;
+        }
+        _updatingSelections = true;
+        var combo = new ComboBox
+        {
+            Width = 240,
+            RequestedTheme = ElementTheme.Light,
+            ItemsSource = choices,
+            SelectedIndex = selectedIndex
+        };
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (_updatingSelections) return;
+            int index = combo.SelectedIndex;
+            if (index <= 0)
+            {
+                _model.SetMicrophone(null);
+            }
+            else if (index - 1 < _model.Microphones.Count)
+            {
+                _model.SetMicrophone(_model.Microphones[index - 1].Id);
+            }
+        };
+        _updatingSelections = false;
+        Grid.SetColumn(combo, 1);
+        row.Children.Add(combo);
+        stack.Children.Add(row);
+
+        var actions = Ui.Row(8);
+        actions.Children.Add(Ui.SecondaryButton(
+            "Open Windows microphone settings",
+            (_, _) => _model.OpenMicrophoneSettings(),
+            true));
+        stack.Children.Add(actions);
+
         stack.Children.Add(Ui.Text(
             "Microphone is the only system permission FUtter needs. The global shortcut and paste use local Windows input and never request screen access.",
             11, 500, Ui.InkSoft, true));
         return stack;
-    }
-
-    private Border PermissionRow(string glyph, string title, bool granted, List<UIElement> actions)
-    {
-        var grid = new Grid { ColumnSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new FontIcon { Glyph = glyph, FontSize = 16, Foreground = Ui.Ink };
-        Grid.SetColumn(icon, 0);
-        grid.Children.Add(icon);
-        var label = Ui.Text(title, 13, 600);
-        Grid.SetColumn(label, 1);
-        grid.Children.Add(label);
-        var right = Ui.Row(6);
-        right.VerticalAlignment = VerticalAlignment.Center;
-        var statusPill = Ui.Pill(granted ? "Ready" : "Needs access", dark: granted);
-        statusPill.Height = 32;
-        right.Children.Add(statusPill);
-        // Keep the action buttons available so the microphone can be tested or
-        // Settings opened again at any time.
-        foreach (var action in actions) right.Children.Add(action);
-        Grid.SetColumn(right, 2);
-        grid.Children.Add(right);
-        return Ui.Card(grid, 11, 14, new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)));
     }
 
     private UIElement BuildStorageSettings()
@@ -520,7 +548,7 @@ public sealed class MainWindow : Window
     {
         var row = Ui.Column(3);
         row.Children.Add(Ui.Text("FUtter", 19, 700, Ui.Ink, false, Ui.UiFont));
-        row.Children.Add(Ui.Text("Version 0.1.3", 13, 600));
+        row.Children.Add(Ui.Text("Version 0.1.4", 13, 600));
         row.Children.Add(Ui.Text("Offline dictation powered by tinyasr. Audio and history stay on this device.", 12, 500, Ui.InkSoft, true));
         return row;
     }

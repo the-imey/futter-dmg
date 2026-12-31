@@ -12,8 +12,8 @@ static void Check(bool condition, string message)
 Check(Math.Abs(OverlayMetrics.BaseHeight - 36) < 0.001, "base height must be 36");
 Check(Math.Abs(OverlayMetrics.MaxWidth - 270) < 0.001, "max width must be 270");
 Check(Math.Abs(OverlayMetrics.MaxHeight - 144) < 0.001, "max height must be 144");
-Check(Math.Abs(OverlayMetrics.SmallWaveSize - 10.5) < 0.001, "small waveform must be 40% larger");
-Check(Math.Abs(OverlayMetrics.LargeWaveSize - 20.3) < 0.001, "large waveform must be 40% larger");
+Check(Math.Abs(OverlayMetrics.SmallWaveSize - 13.65) < 0.001, "small waveform must be 30% larger again");
+Check(Math.Abs(OverlayMetrics.LargeWaveSize - 26.39) < 0.001, "large waveform must be 30% larger again");
 Check(Math.Abs(OverlayMetrics.CopiedIconSize - 18.2) < 0.001, "copied icon must be 40% larger");
 Check(Math.Abs(OverlayMetrics.ClampWidth(900, 1920) - 270) < 0.001, "width must cap at 270");
 Check(Math.Abs(OverlayMetrics.ClampWidth(400, 250) - 200) < 0.001, "width must respect 80% of the work area");

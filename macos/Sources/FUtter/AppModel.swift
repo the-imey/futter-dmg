@@ -52,6 +52,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     @Published var hotkeyNeedsRestart = false
     @Published var copiedHistoryID: UUID?
     @Published var loginItemError: String?
+    @Published var microphones: [MicrophoneDevice] = []
 
     weak var overlayController: OverlayController?
     var onOnboardingFinished: (() -> Void)?
@@ -147,6 +148,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         hotkey.update(shortcut: settings.shortcut)
         hotkey.onPress = { [weak self] in self?.hotkeyPressed() }
         hotkey.onRelease = { [weak self] in self?.hotkeyReleased() }
+        refreshMicrophones()
         refreshPermissions()
         updateCapsuleSize()
         prepareSpeechEngineIfNeeded()
@@ -243,6 +245,28 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         hotkey.update(shortcut: shortcut)
         refreshHotkeyState()
         FutterLog.write("shortcut set: \(shortcut.displayName)")
+    }
+
+    func refreshMicrophones() {
+        let next = MicrophoneDevices.available()
+        if microphones != next {
+            microphones = next
+        }
+    }
+
+    func selectMicrophone(_ uid: String?) {
+        settings.microphoneUID = uid
+        saveSettings()
+        if let uid, let device = microphones.first(where: { $0.id == uid }) {
+            FutterLog.write("microphone selected: \(device.name)")
+        } else {
+            FutterLog.write("microphone selected: system default")
+        }
+    }
+
+    var selectedMicrophoneName: String {
+        guard let uid = settings.microphoneUID else { return "System default" }
+        return microphones.first(where: { $0.id == uid })?.name ?? "System default"
     }
 
     func setStartAtLogin(_ enabled: Bool) {
@@ -649,7 +673,7 @@ final class AppModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
         overlayVisible = true
         speech.start()
         do {
-            try audio.start()
+            try audio.start(preferredUID: settings.microphoneUID)
         } catch {
             FutterLog.write("audio start failed: \(error.localizedDescription)")
             isRecording = false

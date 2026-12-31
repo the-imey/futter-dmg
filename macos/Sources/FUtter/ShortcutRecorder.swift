@@ -17,7 +17,7 @@ struct ShortcutRecorderView: View {
                     if isRecording { stop() } else { begin() }
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: isRecording ? "record.circle.fill" : "keyboard")
+                        PixelIcon(name: isRecording ? "mic" : "keyboard", size: 14, color: Palette.ink)
                         Text(isRecording ? "Press shortcut…" : shortcut.displayName)
                             .monospacedDigit()
                     }

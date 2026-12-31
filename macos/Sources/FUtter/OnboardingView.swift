@@ -251,7 +251,7 @@ private struct ShortcutStep: View {
                 )
                 Divider().opacity(0.4)
                 HStack(spacing: 8) {
-                    Image(systemName: "hand.tap")
+                    PixelIcon(name: "keyboard", size: 15, color: Palette.secondary)
                     Text("Default: hold ⌥ Option. A modifier-only shortcut works anywhere without a second key.")
                 }
                 .font(.system(size: 12, weight: .regular))
@@ -261,8 +261,7 @@ private struct ShortcutStep: View {
             .panelSurface(cornerRadius: 20)
 
             HStack(spacing: 10) {
-                Image(systemName: "lock.shield")
-                    .foregroundStyle(Palette.secondary)
+                PixelIcon(name: "shield", size: 16, color: Palette.secondary)
                 Text("The shortcut is handled locally by FUtter. The next step shows the system permission it needs.")
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(Palette.secondary)
@@ -297,8 +296,11 @@ private struct PermissionsStep: View {
             HotkeyStatusNotice(model: model)
 
             HStack(spacing: 10) {
-                Image(systemName: model.permissions.allGranted ? "checkmark.seal.fill" : "exclamationmark.triangle")
-                    .foregroundStyle(model.permissions.allGranted ? Palette.sage : Palette.amber)
+                PixelIcon(
+                    name: model.permissions.allGranted ? "check" : "flag",
+                    size: 17,
+                    color: model.permissions.allGranted ? Palette.sage : Palette.amber
+                )
                 Text(model.permissions.allGranted
                      ? "All permissions are granted. FUtter is ready to dictate."
                      : "Some permissions are still missing. You can grant them now or finish and enable them later in Settings.")
@@ -318,9 +320,7 @@ struct PermissionRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.ink)
+            PixelIcon(name: kind.symbol, size: 18, color: Palette.ink)
                 .frame(width: 38, height: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -366,9 +366,11 @@ struct HotkeyStatusNotice: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: model.hotkeyRunning ? "checkmark.circle.fill" : (hasSomePermission ? "arrow.clockwise.circle.fill" : "keyboard.badge.exclamationmark"))
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(model.hotkeyRunning ? Palette.sage : Palette.amber)
+            PixelIcon(
+                name: model.hotkeyRunning ? "check" : (hasSomePermission ? "refresh" : "keyboard"),
+                size: 18,
+                color: model.hotkeyRunning ? Palette.sage : Palette.amber
+            )
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.hotkeyRunning
                      ? "Global shortcut is active"
@@ -410,7 +412,7 @@ struct DownloadStatusCard: View {
             if let packID = model.activeDownloadPack, let pack = model.catalog?.pack(packID) {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 10) {
-                        Image(systemName: "arrow.down.circle.fill")
+                        PixelIcon(name: "download", size: 15, color: Palette.ink)
                         Text("Downloading \(packDisplayName(pack, catalog: model.catalog))")
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
@@ -427,8 +429,7 @@ struct DownloadStatusCard: View {
                 .panelSurface(cornerRadius: 18)
             } else if let error = model.downloadError {
                 HStack(alignment: .center, spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Palette.error)
+                    PixelIcon(name: "flag", size: 17, color: Palette.error)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Model download failed")
                             .font(.system(size: 13, weight: .semibold))

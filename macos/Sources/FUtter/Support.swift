@@ -137,6 +137,7 @@ struct AppSettings: Codable, Equatable {
     var languageCode: String = "fa"
     var shortcut: ShortcutConfig = .optionDefault
     var startAtLogin: Bool = true
+    var microphoneUID: String? = nil
 }
 
 struct HistoryEntry: Codable, Identifiable, Equatable {
@@ -337,9 +338,9 @@ enum PermissionKind: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .microphone: return "mic.fill"
+        case .microphone: return "mic"
         case .inputMonitoring: return "keyboard"
-        case .accessibility: return "text.cursor"
+        case .accessibility: return "text-cursor"
         }
     }
 

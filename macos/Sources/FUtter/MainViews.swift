@@ -16,8 +16,8 @@ enum MainTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .history: return "clock.arrow.circlepath"
-        case .settings: return "slider.horizontal.3"
+        case .history: return "clock"
+        case .settings: return "sliders-horizontal"
         }
     }
 }
@@ -67,8 +67,7 @@ struct MainWindowView: View {
                         withAnimation(.easeInOut(duration: 0.18)) { tab = item }
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 14, weight: .semibold))
+                            PixelIcon(name: item.symbol, size: 15, color: tab == item ? Color.white : Palette.secondary)
                                 .frame(width: 18)
                             Text(item.title)
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -120,7 +119,7 @@ struct MainWindowView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 16)
         }
-        .frame(width: 246)
+        .frame(width: 172)
         .glassPanel(cornerRadius: 24)
     }
 
@@ -175,9 +174,7 @@ struct HistoryView: View {
             if model.history.isEmpty {
                 Spacer()
                 VStack(spacing: 14) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 38, weight: .semibold))
-                        .foregroundStyle(Color.black.opacity(0.26))
+                    PixelIcon(name: "audio-waveform", size: 38, color: Color.black.opacity(0.26))
                     Text("Nothing dictated yet")
                         .font(.system(size: 19, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.ink)
@@ -253,9 +250,7 @@ private struct HistoryCard: View {
                             .foregroundStyle(Theme.tertiaryInk)
                     }
                     Spacer()
-                    Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(copied ? Palette.sage : Color.black.opacity(0.34))
+                    PixelIcon(name: copied ? "check" : "copy", size: 14, color: copied ? Palette.sage : Color.black.opacity(0.34))
                 }
 
                 Text(entry.text)
@@ -388,10 +383,25 @@ struct SettingsView: View {
                 }
 
                 SettingsSection(title: "System access") {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Microphone input")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.ink)
+                            Text("Choose the microphone FUtter records from. If it disconnects, the system default is used.")
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(Theme.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 12)
+                        MicrophoneMenu(model: model)
+                            .frame(width: 220)
+                    }
                     VStack(spacing: 8) {
-                        ForEach(PermissionKind.allCases) { kind in
+                        ForEach(PermissionKind.allCases.filter { $0 != .microphone }) { kind in
                             PermissionRow(model: model, kind: kind, compact: true)
                         }
+                        PermissionRow(model: model, kind: .microphone, compact: true)
                     }
                     HotkeyStatusNotice(model: model)
                     Text("FUtter never asks for Screen Recording. Only Microphone, Input Monitoring and Accessibility are needed.")
@@ -421,7 +431,7 @@ struct SettingsView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Wordmark(size: 21)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Version 0.1.3")
+                            Text("Version 0.1.4")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                             Text("Offline dictation powered by tinyasr. Audio and history stay on this device.")
@@ -438,7 +448,10 @@ struct SettingsView: View {
             .padding(.top, 26)
             .padding(.bottom, 26)
         }
-        .onAppear { model.refreshPermissions() }
+        .onAppear {
+            model.refreshPermissions()
+            model.refreshMicrophones()
+        }
     }
 
     @ViewBuilder
@@ -469,6 +482,53 @@ struct SettingsView: View {
                 .buttonStyle(PrimaryButtonStyle(compact: true))
                 .disabled(model.activeDownloadPack != nil)
         }
+    }
+}
+
+struct MicrophoneMenu: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            Button {
+                model.selectMicrophone(nil)
+            } label: {
+                Text((model.settings.microphoneUID == nil ? "✓  " : "    ") + "System default")
+            }
+            ForEach(model.microphones) { device in
+                Button {
+                    model.selectMicrophone(device.id)
+                } label: {
+                    Text((model.settings.microphoneUID == device.id ? "✓  " : "    ") + device.name)
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                PixelIcon(name: "mic", size: 13, color: Palette.ink)
+                Text(model.selectedMicrophoneName)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 6)
+                PixelIcon(name: "chevron-down", size: 10, color: Palette.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 38)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Palette.controlFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 0.8)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

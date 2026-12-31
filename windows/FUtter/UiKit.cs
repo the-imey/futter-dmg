@@ -219,8 +219,8 @@ public static class Ui
         {
             Child = Text(text, 11, 600, dark ? White : InkSoft),
             Background = dark ? Ink : PillFill,
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(10, 4, 10, 4),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(9, 4, 9, 4),
             VerticalAlignment = VerticalAlignment.Center
         };
     }
